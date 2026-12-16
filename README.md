@@ -1,3 +1,25 @@
+# Local Mail for Mac
+
+Local Mail brings your inbox, search and follow-up tasks into one Mac app. Switch between **Classic** for a chronological inbox and **Focus** to separate personal mail, newsletters and notifications without moving messages. Open a message in its own window, expand it or print it.
+
+[Download build 14](https://mailtooling.com/#download) · [Release notes and checksum](https://github.com/clickconstruction/local-mail/releases/tag/local-mail-build-14) · [Build from source](macos/README.md) · [Privacy](https://mailtooling.com/privacy/)
+
+**Apple silicon preview · macOS 14 or later.** This build is ad-hoc signed. Apple hasn't notarized it, so macOS may block it. If you already use a differently signed copy, test in a separate macOS user account. The builds share a data folder, and changing signatures can interrupt Keychain access.
+
+## Get started
+
+1. For Google or Microsoft mail, set up your own app registration using the [Gmail and Google Workspace guide](macos/README.md#gmail-and-google-workspace) or the [Outlook, Hotmail and Microsoft 365 guide](macos/README.md#microsoft-accounts-outlookcom-hotmail-microsoft-365).
+2. Open **Accounts → Add Account**, enter your email address and follow the sign-in prompts.
+3. Downloads start paused on a fresh install. Select **Resume** at the bottom right, then **Resume Downloads**. Select the activity summary to see when each account was checked.
+
+Local Mail stores downloaded mail on your Mac. Optional integrations can share information with other services. Review the [privacy policy](https://mailtooling.com/privacy/) before connecting them.
+
+## About this repository
+
+Click Construction maintains Local Mail here. The Mac app is built on [RustyMail by TexasFortress.AI](https://github.com/TexasFortress-AI/RustyMail) under the [Mozilla Public License 2.0](LICENSE). The documentation below describes the upstream server and command-line tools. For the desktop app, start with the [Mac guide](macos/README.md).
+
+---
+
 # RustyMail
 
 [![CI](https://github.com/TexasFortress-AI/RustyMail/actions/workflows/ci.yml/badge.svg)](https://github.com/TexasFortress-AI/RustyMail/actions/workflows/ci.yml)
