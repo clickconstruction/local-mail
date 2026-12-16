@@ -120,7 +120,7 @@ sysinfo = "0.40" # For system metrics
 
 # Email autodiscovery
 hickory-resolver = "0.26.1" # DNS SRV record lookups
-quick-xml = { version = "0.41", features = ["serialize"] } # Mozilla Autoconfig XML parsing
+quick-xml = { version = "0.42", features = ["serialize"] } # Mozilla Autoconfig XML parsing
 
 # Lazy static for MIME decoder
 lazy_static = "1.4"
