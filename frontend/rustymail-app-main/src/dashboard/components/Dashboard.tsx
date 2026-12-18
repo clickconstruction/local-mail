@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router';
 import { useSSEEvents } from '@/dashboard/hooks/useSSEEvents';
 import { useToast } from '@/components/ui/use-toast';
 import { GripHorizontal, GripVertical } from 'lucide-react';
+import { sharing, useSharing, type Offer } from './accountSharing';
 import TopBar from './TopBar';
 import StatsPanel from './StatsPanel';
 import ClientListPanel from './ClientListPanel';
@@ -26,15 +27,13 @@ import { useDashboardResizers } from './dashboard/useDashboardResizers';
 import { useDeepLinkParams } from './dashboard/useDeepLinkParams';
 import MailPanes from './dashboard/MailPanes';
 import AssistantPanes from './dashboard/AssistantPanes';
-import DashboardTabList from './dashboard/DashboardTabList';
+import DashboardTabList, { DeveloperToolbar } from './dashboard/DashboardTabList';
 import Rail from './dashboard/Rail';
 import FolderTreePane from './folderTree/FolderTreePane';
 import SearchScreen from './search/SearchScreen';
 import WorkbenchScreens from './dashboard/WorkbenchScreens';
-import TopSearchBox from './search/TopSearchBox';
 import {
   ASSISTANT_TAB,
-  DEVELOPER_TABS,
   ACCOUNTS_TAB,
   EMAIL_TAB,
   PROCESS_TAB,
@@ -90,8 +89,19 @@ const Dashboard: React.FC = () => {
     const oauthStatus = searchParams.get('oauth');
     if (!oauthStatus) return;
 
+    const pending = sessionStorage.getItem('sharing-after-microsoft');
+    sessionStorage.removeItem('sharing-after-microsoft');
     if (oauthStatus === 'success') {
       const email = searchParams.get('email') || 'unknown';
+      if (pending && email) {
+        try {
+          const intent = JSON.parse(pending);
+          if (intent.email === email && Date.now() - intent.at < 600000) {
+            void sharing({ op: 'accountSharing', action: 'share', email, peers: intent.peers }).catch(() =>
+              toast({ title: 'Account saved locally. Check sharing in Manage Accounts.' }));
+          }
+        } catch { /* An invalid or old handoff must never publish an account. */ }
+      }
       toast({
         title: 'OAuth Successful',
         description: `Account ${email} linked successfully.`,
@@ -159,10 +169,29 @@ const Dashboard: React.FC = () => {
   // What is typed in the top bar's search box, and the results it searches into.
   const [searchText, setSearchText] = useState('');
   const searchResultsRef = useRef<HTMLUListElement>(null);
+  const assistantInput = useRef<HTMLInputElement>(null);
+  const openAssistant = () => {
+    setActiveTab(ASSISTANT_TAB);
+    // Wait for the hidden assistant pane to be visible before moving focus.
+    requestAnimationFrame(() => assistantInput.current?.focus());
+  };
 
   // Selected email context (for MCP tools)
   const [selectedEmailContext, setSelectedEmailContext] = useState<EmailContext | undefined>(undefined);
 
+
+  // The pane belongs to the current selection. Never carry an answer into another account or tab.
+  const [askFor, setAskFor] = useState<string | null>(null);
+  const askScope = currentAccount && (activeTab === SEARCH_TAB || (activeTab === EMAIL_TAB && selectedEmailContext))
+    ? JSON.stringify([currentAccount.id, activeTab, ...(activeTab === SEARCH_TAB ? [searchText]
+      : [currentFolder, selectedEmailContext?.uid, selectedEmailContext?.message_id])])
+    : null;
+  if (askFor !== null && askFor !== askScope) setAskFor(null);
+  const closeAsk = () => {
+    setAskFor(null);
+    document.querySelector<HTMLButtonElement>('.mac-ask')?.focus();
+  };
+  const askOpen = !!askScope && askFor === askScope;
 
   // A one-time native setup restarts the service. Reopen only the matching form.
   const [googleDraft, setGoogleDraft] = useState<GoogleDraft | null>(null);
@@ -177,6 +206,8 @@ const Dashboard: React.FC = () => {
   }, []);
 
   // Account management state
+  const directory = useSharing();
+  const [offer, setOffer] = useState<Offer | null>(null);
   const [accountFormOpen, setAccountFormOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const resumedAccount = googleDraft && accounts.find(
@@ -197,9 +228,17 @@ const Dashboard: React.FC = () => {
     handleEmailBottomResizeStart,
   } = useDashboardResizers(initialEmailListWidth(layout));
 
+  const showDeveloperToolbar = railShown && isDeveloperTab(activeTab);
+  const openNewAccount = () => {
+    setOffer(null);
+    setSelectedAccount(null);
+    setAccountFormOpen(true);
+  };
+
   // The assistant and the MCP tools, wherever the layout puts them.
   const assistantPanes = (heightPercent: number) => (
     <AssistantPanes
+      inputRef={assistantInput}
       heightPercent={heightPercent}
       chatbotWidthPercent={emailBottomChatbotWidth}
       isResizing={isResizingEmailBottom}
@@ -217,32 +256,31 @@ const Dashboard: React.FC = () => {
       data-testid="dashboard-layout"
     >
       <TopBar
-        onAddAccount={() => {
-          setSelectedAccount(null);
-          setAccountFormOpen(true);
-        }}
-        searchBox={
-          railShown && (
-            <TopSearchBox
-              text={searchText}
-              onTextChange={setSearchText}
-              onSearchWanted={() => setActiveTab(SEARCH_TAB)}
-              resultsRef={searchResultsRef}
-            />
-          )
-        }
+        onManageAccounts={() => setActiveTab(ACCOUNTS_TAB)}
+        inlineAsk={askScope ? { open: askOpen, toggle: askOpen ? closeAsk : () => setAskFor(askScope) } : undefined}
+        onOpenAssistant={openAssistant}
+        onAddAccount={openNewAccount}
+        search={railShown ? {
+          text: searchText,
+          onTextChange: setSearchText,
+          onSearchWanted: () => setActiveTab(SEARCH_TAB),
+          resultsRef: searchResultsRef,
+        } : undefined}
       />
 
       <div className="flex flex-1 min-h-0">
       {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
         className={'flex-1 flex flex-col h-full min-h-0 min-w-0 ' +
-          (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' : 'container mx-auto px-4 py-6')}
+          (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' :
+            showDeveloperToolbar ? 'container mx-auto px-4 pb-2' : 'container mx-auto px-4 py-6')}
         data-testid="dashboard-container"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
           {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
-          {railShown && isDeveloperTab(activeTab) && <DashboardTabList tabs={DEVELOPER_TABS} />}
+          {showDeveloperToolbar && (
+            <DeveloperToolbar onAddAccount={activeTab === ACCOUNTS_TAB && !accountsLoading ? openNewAccount : undefined} />
+          )}
 
           {/* Working through the inbox, the two lists it fills, and the apps connected */}
           {railShown && <WorkbenchScreens activeTab={activeTab} onTabChosen={setActiveTab} />}
@@ -250,13 +288,14 @@ const Dashboard: React.FC = () => {
           {/* Search screen, in the layouts with a search box in the top bar */}
           {railShown && (
             <TabsContent value={SEARCH_TAB} forceMount className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="search-tab-container">
-              <SearchScreen text={searchText} resultsRef={searchResultsRef} />
+              <SearchScreen onCloseAsk={askOpen && activeTab === SEARCH_TAB ? closeAsk : undefined} text={searchText} resultsRef={searchResultsRef} />
             </TabsContent>
           )}
 
           {/* Email Tab */}
           <TabsContent value={EMAIL_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
             <MailPanes
+              onCloseAsk={askOpen && activeTab === EMAIL_TAB ? closeAsk : undefined}
               heightPercent={assistantOnEmailTab ? emailTopHeight : FULL_HEIGHT_PERCENT}
               listWidthPercent={emailListWidth}
               isResizing={isResizingEmailTop}
@@ -303,11 +342,12 @@ const Dashboard: React.FC = () => {
           <TabsContent value="accounts" className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden">
             <div className="flex-1 overflow-auto">
               <AccountListPanel
-                onAddAccount={() => {
-                  setSelectedAccount(null);
-                  setAccountFormOpen(true);
-                }}
+                sharingState={directory.data}
+                onConnect={incoming => { setOffer(incoming); setSelectedAccount(null); setAccountFormOpen(true); }}
+                toolbarHasAddAccount={showDeveloperToolbar}
+                onAddAccount={openNewAccount}
                 onEditAccount={(account) => {
+                  setOffer(null);
                   setSelectedAccount(account);
                   setAccountFormOpen(true);
                 }}
@@ -369,8 +409,10 @@ const Dashboard: React.FC = () => {
       <AccountFormDialog
         open={accountFormOpen || (!!googleDraft && !accountsLoading)}
         googleDraft={googleDraft}
+        offer={offer}
+        sharingState={directory.data}
         onOpenChange={open => {
-          if (!open) setGoogleDraft(null);
+          if (!open) { setGoogleDraft(null); setOffer(null); }
           setAccountFormOpen(open);
         }}
         account={resumedAccount || selectedAccount}

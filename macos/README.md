@@ -17,14 +17,23 @@ bash macos/scripts/install-app.sh
 
 ## What it does
 
-- Starts the bundled `rustymail-server` on this Mac (port 9467 unless changed in
-  Settings) and stops it, and any sync it started, when the app quits. Closing the
-  window keeps it running.
+- Starts the bundled `rustymail-server` on this Mac and stops it and any sync it
+  started when the app quits. Closing the window keeps it running.
 - Makes an API key and an encryption key on first launch and keeps them in the login
   keychain (service "RustyMail app"). Account passwords are encrypted with the second.
 - Keeps everything it writes in `~/Library/Application Support/RustyMail`
   (`config/accounts.json`, `data/email_cache.db`, `logs/server.log`). A `.env` file put
   there is read by the server for any setting the app does not set itself.
+- Select a message in Mail and click **Ask** beside search (⇧⌘K). Ask reads an
+  excerpt of this message only. In Search it reads the first match from each of
+  the top five conversations across accounts. Questions go to the selected local
+  model only when submitted. Check answers against the listed sources. The model
+  can miss details or cite the wrong message. Escape closes Ask. On other screens
+  the button offers the Assistant, setup or a way to add a mail account.
+  For local setup, start Ollama or model_serve with a chat model, then select
+  **Ask → Set up on this Mac** (or **On this Mac** in the menu). Choose an assistant model and click **Apply and Restart**.
+  **Ask → Claude Code** opens the setup instructions. Opening these settings
+  does not grant access or send mail. Messages Claude reads go to Anthropic.
 - Connect → Set up Claude Code opens Settings → Claude, where you can copy the one command that connects Claude Code to the server.
 - Process → Suggested moves (⇧⌘T) runs the bundled `rustymail-triage`: the report, Propose, and Apply Moves.
 - Outlook.com, Hotmail and Microsoft 365 accounts no longer accept a password; they
@@ -34,6 +43,17 @@ bash macos/scripts/install-app.sh
 - Settings → Models finds a local Ollama server and lets you choose models. Without one,
   mail, search and Claude still work.
 
+
+## Sharing a Mac
+
+Each macOS login runs its own server. Switching users leaves that server running.
+If port 9467 is busy and this login has no saved port, Local Mail tries another
+port and remembers it after a successful start.
+
+If a saved port is busy, choose **Use Another Port** to save a working replacement
+for this login. You can also set a port in **Settings → General**. To keep the
+original port, wait until it is free and choose **Try Again**. After a port
+change, update any external tools or sign-in redirects that use the old port.
 
 ## Microsoft accounts (Outlook.com, Hotmail, Microsoft 365)
 
@@ -100,7 +120,7 @@ If Microsoft's page refuses the permissions, add them to the registration under
 
 ## Ask about an email
 
-In the Mac reader, open a message in Mail, Process or Search. Choose **Find a time**, **File a copy** (messages with attachments) or **Draft a task**. Add related mail by searching all synced accounts and choosing individual messages. Expand the numbered sources to review the excerpts. Each suggestion stays with that account, folder, message and action in the current dashboard session.
+In the Mac reader, open a message in Mail, Process or Search. Expand **Message actions**. Choose **Find a time**, **File a copy** (messages with attachments) or **Draft a task**. Add related mail by searching all synced accounts and choosing individual messages. Expand the numbered sources to review the excerpts. Each suggestion stays with that account, folder, message and action in the current dashboard session.
 
 - Local mode uses the Ollama chat model chosen in Settings → Models. **Enter manually** also works without a model.
 - Online mode is optional. Each request shows the text going to the Anthropic Messages API (Claude Sonnet 4.6) for approval. Usage can incur charges. The prompt includes the selected excerpts, up to 5,000 characters each, and the filename for filing. Calendar contents and attachment bytes stay out of the request. The server's existing local-only processing rule is unchanged.
@@ -181,3 +201,35 @@ preferences (hashed keys) locally. Grouping does not move or mark messages.
 In Mail and Process, use **Pop out** to keep a read-only copy of a message open while moving through the inbox. Each copy has its own **Keep on Top** checkbox. **Full screen** opens a separate reader that closes when you exit full screen. Both views use the displayed message without fetching remote images. Some images may appear as text labels.
 
 Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the subject, sender, recipients, date and message text. It omits images, attachments and app controls. You can save a PDF or cancel in the dialog.
+
+## Share an account listing on this Mac
+
+In each login, open **Settings → Sharing** and enter the other person's Mac login
+name. Save and confirm. In the account menu choose **Manage Accounts**. Click
+**Share** beside an account or select **Shared on this Mac** while adding one.
+New and existing accounts start private. Each approved person uses **Connect**
+and signs in with their own provider access. The app never adopts an existing
+account just because the email addresses match.
+
+The owner's **Shared → Stop sharing** removes the listing and keeps the owner's
+mail. Removing the owner's account also withdraws it. The other login pauses
+only connections made through the listing at its next check (normally within
+a few seconds while running, or on next launch). Cached history remains. If the
+same login shares the address and provider again, choose **Resume sync** to use
+the saved connection. Removing a recipient's local copy affects that login only
+and uses the usual local data deletion confirmation. Pausing does not revoke
+access at the provider or retract copies of mail.
+
+Each login writes an atomic, owner-only snapshot in /Users/Shared with read
+permission for the selected logins. The list contains opaque IDs, email
+addresses and provider categories. Local bindings and settings stay under
+the login's own Application Support folder. Removing a login from Settings
+withdraws access to the list. Clearing the field disables sharing. The same
+audience applies to all listings you share.
+
+For a cross-login smoke test, compile Tests/SharingProbe/main.swift with
+Sources/RustyMailShell/SharedDirectory.swift. In each login run the resulting
+program with the same three arguments, a fresh UUID followed by the two login
+names in identical order. Start the first login first. This exercises publishing,
+read-only peer access and withdrawal in a separate test namespace using only
+example.test addresses.

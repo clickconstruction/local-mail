@@ -3,43 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useToast } from '@/hooks/use-toast';
+import { mailActions, openNativeTool, useSuggestedMoves } from './nativeToolActions';
 
-type Action = 'reviewMoves' | 'setupClaude';
-type Bridge = { postMessage: (request: { op: Action | 'suggestedMoveCount' }) => Promise<unknown> };
-const bridge = () =>
-  (window as Window & { webkit?: { messageHandlers?: { mailActions?: Bridge } } }).webkit?.messageHandlers?.mailActions;
-
-// The native footer already reads the cache. Share its last count across both controls.
-export function useSuggestedMoves() {
-  const native = bridge();
-  const { data } = useQuery({
-    queryKey: ['native-suggested-moves'],
-    enabled: !!native,
-    retry: false,
-    staleTime: 5000,
-    refetchInterval: 15000,
-    queryFn: async () => {
-      const count = await native?.postMessage({ op: 'suggestedMoveCount' });
-      return typeof count === 'number' && count > 0 ? count : 0;
-    },
-  });
-  return native ? data ?? 0 : 0;
-}
-
-export function NativeTools({ action }: { action: Action }) {
-  const { toast } = useToast();
+export function NativeTools({ action }: { action: 'reviewMoves' | 'setupClaude' }) {
   const count = useSuggestedMoves();
-  const native = bridge();
-  if (!native) return null;
-  const open = async () => {
-    try {
-      await native.postMessage({ op: action });
-    } catch {
-      toast({ title: 'Couldn’t open this window', description: 'Try again from Local Mail.', variant: 'destructive' });
-    }
-  };
+  if (!mailActions()) return null;
+  const open = () => void openNativeTool(action);
   if (action === 'setupClaude') {
     return <section className="rounded-lg border p-4 space-y-2">
       <h2 className="font-medium">Claude Code</h2>

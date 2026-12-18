@@ -54,10 +54,15 @@ private struct FailureView: View {
             .frame(maxHeight: 260)
             .padding(8)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            Text("If another program is using port \(String(model.settings.port)), choose a different one in Settings.")
-                .font(.callout).foregroundStyle(.secondary)
+            if model.portConflict {
+                Text("Use another port for this Mac login, or choose one in Settings → General. Connections configured with the old port may need updating.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             HStack {
                 Button("Try Again") { Task { await model.restart() } }.keyboardShortcut(.defaultAction)
+                if model.portConflict {
+                    Button("Use Another Port") { Task { await model.restart(useAnotherPort: true) } }
+                }
                 SettingsLink { Text("Settings…") }
                 Button("Show Server Log") { NSWorkspace.shared.open(model.paths.serverLog) }
             }
@@ -97,8 +102,16 @@ private struct StatusBar: View {
         .onReceive(NotificationCenter.default.publisher(for: .reviewMoves)) { _ in
             openWindow(id: WindowID.triage)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .setupSharing)) { _ in
+            settingsPane = "Sharing"
+            openSettings()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .setupClaude)) { _ in
             settingsPane = "Claude"
+            openSettings()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .setupModels)) { _ in
+            settingsPane = "Models"
             openSettings()
         }
         .background(.bar)

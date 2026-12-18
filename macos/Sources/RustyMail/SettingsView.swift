@@ -12,6 +12,7 @@ struct SettingsView: View {
             GoogleSettings().tabItem { Label("Google", systemImage: "envelope.badge") }.tag("Google")
             MicrosoftSettings().tabItem { Label("Microsoft", systemImage: "person.badge.key") }.tag("Microsoft")
             ModelSettings().tabItem { Label("Models", systemImage: "cpu") }.tag("Models")
+            SharingSettings().tabItem { Label("Sharing", systemImage: "person.2") }.tag("Sharing")
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag("General")
         }
         .frame(width: 560, height: 520)

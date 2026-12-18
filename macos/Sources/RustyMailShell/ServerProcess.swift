@@ -30,17 +30,78 @@ public final class ServerProcess: @unchecked Sendable {
         lock.withLock { process?.isRunning ?? false }
     }
 
-    /// Starts the server in the data folder, listening on `port`, with its output going to the log file.
-    public func start(environment: [String: String], port: Int) throws {
+    public struct PortInUse: Error, CustomStringConvertible {
+        public let port: Int
+        public var description: String {
+            "Port \(port) is already in use on this Mac. Local Mail may still be running in another Mac login, even if its window is closed."
+        }
+    }
+
+    /// Mac logins share the app bundle and the loopback interface. Hold a read-only
+    /// advisory lock while the child starts so two launches cannot pick the same port.
+    @MainActor
+    public func startAndWait(settings: ShellSettings, allowAlternate: Bool,
+                             environment: (ShellSettings) -> [String: String]) async throws -> ShellSettings {
+        let file = try FileHandle(forReadingFrom: serverExecutable())
+        defer { try? file.close() }
+        let deadline = Date().addingTimeInterval(Self.startTimeout)
+        while flock(file.fileDescriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK, Date() < deadline else {
+                throw Failure(description: "Could not coordinate server startup. Try again when the other launch finishes.")
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        defer { flock(file.fileDescriptor, LOCK_UN) }
+
+        var selected = settings
+        do {
+            try start(environment: environment(selected), port: selected.port)
+        } catch is PortInUse where allowAlternate {
+            selected.port = try Self.availablePort()
+            try start(environment: environment(selected), port: selected.port)
+        }
+        try await waitUntilReady(at: selected.baseURL)
+        return selected
+    }
+
+    /// Try to bind locally without contacting other services. Use stable ports outside
+    /// the usual ephemeral range, leaving room for the two derived port settings.
+    private static func availablePort() throws -> Int {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { throw Failure(description: "Could not check for a free port.") }
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr(ServerEnvironment.host)
+        for offset in 1...32 {
+            let port = ShellSettings.defaultPort + offset * 10
+            address.sin_port = UInt16(port).bigEndian
+            let result = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if result == 0 { return port }
+        }
+        throw Failure(description: "No free Local Mail port found. Choose another port in Settings → General.")
+    }
+
+    private func serverExecutable() throws -> URL {
         let executable = paths.program(.server)
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw Failure(description: "The server program is missing from the app: \(executable.path)")
         }
+        return executable
+    }
+
+    /// Starts the server in the data folder, listening on `port`, with its output going to the log file.
+    public func start(environment: [String: String], port: Int) throws {
+        let executable = try serverExecutable()
         try paths.prepare()
         stopLeftover()
         // Whatever answers on the port now is not this app's server, and would be mistaken for it.
         guard !Self.isListening(on: port) else {
-            throw Failure(description: "Port \(port) is already in use by another program on this Mac.")
+            throw PortInUse(port: port)
         }
         let log = try freshLog()
         let child = Process()

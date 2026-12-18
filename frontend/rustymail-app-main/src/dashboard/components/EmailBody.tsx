@@ -15,6 +15,8 @@ import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
 import { EmailContext } from './EmailList';
 import { NOT_IN_A_LIST } from './emailList/types';
 import './EmailBody.css';
+import AskPanel from './ask/AskPanel';
+import { matchingPassage } from './ask/mailQuestion';
 import ReaderTools from './ReaderTools';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
@@ -38,6 +40,8 @@ interface Email {
 }
 
 interface EmailBodyProps {
+  onCloseAsk?: () => void;
+  sourceAnswer?: string;
   currentFolder: string;
   selectedEmailContext: EmailContext | undefined;
   onAttachmentsLoaded?: () => void;
@@ -54,7 +58,7 @@ const EmailBody: React.FC<EmailBodyProps> = props => {
   return <MessageReader key={key} {...props} />;
 };
 
-const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId }) => {
+const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer }) => {
   const { currentAccount: chosenAccount, accounts } = useAccount();
   const currentAccount = accountId ? accounts.find((account) => account.id === accountId) : chosenAccount;
   const { toast } = useToast();
@@ -184,7 +188,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     };
 
     fetchAttachments();
-  }, [email, currentAccount, currentFolder]);
+  }, [email, currentAccount, currentFolder, onAttachmentsLoaded]);
 
   const downloadAttachment = async (messageId: string, filename: string) => {
     if (!currentAccount) return;
@@ -255,6 +259,18 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   );
   useAuthenticatedImages(htmlBodyElement, viewMode === 'html' ? sanitizedHtml : '');
 
+  const revealPassage = React.useCallback((el: HTMLElement | null) => {
+    el?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const [citation, setCitation] = useState('');
+  const [dismissedHighlight, dismissHighlight] = useState('');
+  const highlight = sourceAnswer || (onCloseAsk && citation);
+  const passage = useMemo(() => highlight && email?.body_text
+    ? matchingPassage(email.body_text.slice(0, 10000), highlight) : null, [highlight, email]);
+  if (!onCloseAsk && citation) setCitation('');
+  if (dismissedHighlight && dismissedHighlight !== highlight) dismissHighlight('');
+  const showPassage = passage && dismissedHighlight !== highlight;
+
   if (!currentAccount) {
     return (
       <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
@@ -316,11 +332,13 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
         <CardContent className="flex-1 flex items-center justify-center">
           <p className="text-muted-foreground">Email not found</p>
         </CardContent>
+        {onCloseAsk && <AskPanel scope="Message unavailable" sources={[]} onClose={onCloseAsk}
+          onSource={() => {}} onReset={() => {}} />}
       </Card>
     );
   }
 
-  const formatted = viewMode === 'html' && !!email.body_html;
+  const formatted = viewMode === 'html' && !!email.body_html && !showPassage;
   const subject = email.subject || '(No subject)';
   const from = email.from_name && email.from_address ? email.from_name + ' <' + email.from_address + '>'
     : email.from_name || email.from_address || 'Unknown sender';
@@ -330,7 +348,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     <article className="message-reader h-full min-h-0 flex flex-col bg-background">
       <ReaderTools subject={subject} from={from} to={to} date={date} html={htmlBodyElement}
         text={email.body_text || ''} formatted={formatted}
-        toggleFormat={email.body_html && email.body_text ? () => setViewMode(formatted ? 'text' : 'html') : undefined}
+        toggleFormat={email.body_html && email.body_text ? () => { dismissHighlight(highlight || ''); setViewMode(formatted ? 'text' : 'html'); } : undefined}
         showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
         reply={handleReply} forward={handleForward} />
       <div className="flex-1 overflow-y-auto min-h-0">
@@ -353,7 +371,13 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }} />
         ) : (
           <div className="reader-plain whitespace-pre-wrap border-t px-4 py-3 leading-relaxed [overflow-wrap:anywhere]">
-            {email.body_text || 'No content'}
+            {showPassage && email.body_text ? <>
+              {email.body_text.slice(0, passage.start)}
+              <mark data-ask ref={revealPassage}>
+                {email.body_text.slice(passage.start, passage.end)}
+              </mark>
+              {email.body_text.slice(passage.end)}
+            </> : email.body_text || 'No content'}
           </div>
         )}
         <div className="p-4">
@@ -414,6 +438,9 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
         </div>
       </div>
 
+      {onCloseAsk && <AskPanel scope="This message" onClose={onCloseAsk}
+        sources={[{ subject, from, date, read: async () => email.body_text || htmlBodyElement?.innerText || '' }]}
+        onReset={() => setCitation('')} onSource={(_, answer) => { dismissHighlight(''); setCitation(answer); }} />}
       {/* Compose Email Dialog */}
       <SendMailDialog
         open={composeOpen}

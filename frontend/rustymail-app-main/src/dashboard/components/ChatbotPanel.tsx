@@ -22,18 +22,20 @@ import { DebugPanel } from './chatbot/DebugPanel';
 import { ChatInputForm } from './chatbot/ChatInputForm';
 
 interface ChatbotPanelProps {
+  inputRef?: React.RefObject<HTMLInputElement | null>;
   currentFolder?: string;
   accountId?: string;
 }
 
-const ChatbotPanel: React.FC<ChatbotPanelProps> = ({ currentFolder, accountId }) => {
+const ChatbotPanel: React.FC<ChatbotPanelProps> = ({ currentFolder, accountId, inputRef: externalInputRef }) => {
+  const localInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalInputRef ?? localInputRef;
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>(loadConversation);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [useStreaming, setUseStreaming] = useState(false); // Temporarily disable SSE streaming - use HTTP POST
   const [streamingMessage, setStreamingMessage] = useState<ChatMessage | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   // Debug mode state
   const [debugMode, setDebugMode] = useState(() => {
@@ -117,7 +119,7 @@ const ChatbotPanel: React.FC<ChatbotPanelProps> = ({ currentFolder, accountId })
   // Focus input on mount
   useEffect(() => {
     inputRef.current?.focus();
-  }, []);
+  }, [inputRef]);
 
   // Persist debug mode to localStorage
   useEffect(() => {

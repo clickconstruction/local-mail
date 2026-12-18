@@ -65,6 +65,29 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(ShellSettings(defaults: stored).port, 9555)
     }
 
+    func testOnlyAReplacementIsRememberedForThisLogin() {
+        let first = defaults(), second = defaults()
+        let original = ShellSettings.defaultPort
+        let preference = ServerPortPreference(defaults: second)
+        preference.rememberReplacement(for: original, running: original)
+        XCTAssertTrue(ServerPortPreference(defaults: second).allowsAutomaticChange)
+        preference.rememberReplacement(for: original, running: 9477)
+        XCTAssertEqual(ShellSettings(defaults: second).port, 9477)
+        XCTAssertEqual(ShellSettings(defaults: first).port, original)
+        XCTAssertFalse(ServerPortPreference(defaults: second).allowsAutomaticChange)
+        XCTAssertTrue(ShellSettings(defaults: second).downloadsPaused)
+    }
+
+    func testExplicitPortAndEditsDuringStartupArePreserved() {
+        let stored = defaults()
+        stored.set(ShellSettings.defaultPort, forKey: ShellSettings.Key.port)
+        let preference = ServerPortPreference(defaults: stored)
+        XCTAssertFalse(preference.allowsAutomaticChange)
+        stored.set(9667, forKey: ShellSettings.Key.port)
+        preference.rememberReplacement(for: ShellSettings.defaultPort, running: 9477)
+        XCTAssertEqual(ShellSettings(defaults: stored).port, 9667)
+    }
+
     func testTheBackendIsStoredAndBringsItsOwnAddress() {
         let defaults = defaults()
         XCTAssertEqual(ShellSettings(defaults: defaults).modelBackend, .ollama)
@@ -320,6 +343,49 @@ final class ServerProcessTests: XCTestCase {
         }
         XCTAssertFalse(server.isRunning, "nothing was started")
         XCTAssertFalse(ServerProcess.isListening(on: unusedPort))
+    }
+
+    @MainActor
+    func testBusyPortRequiresPermissionAndRebuildsTheEnvironmentOnRetry() async throws {
+        let other = try LocalListener()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rustymail-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let testPaths = AppPaths(programs: folder, dashboard: folder, data: folder.appendingPathComponent("data"))
+        let standIn = testPaths.program(.server)
+        try "#!/bin/sh\necho \"$REST_PORT $ALLOWED_ORIGINS $LOCAL_MAIL_PAUSE_DOWNLOADS\"\nexit 1\n"
+            .write(to: standIn, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standIn.path)
+        let server = ServerProcess(paths: testPaths)
+        defer { server.stop() }
+        let requested = ShellSettings(port: other.port)
+        var attempts: [Int] = []
+        func environment(_ settings: ShellSettings) -> [String: String] {
+            attempts.append(settings.port)
+            return ServerEnvironment.make(settings: settings, paths: testPaths, apiKey: "test", encryptionKey: "test")
+        }
+        do {
+            _ = try await server.startAndWait(settings: requested, allowAlternate: false, environment: environment)
+            XCTFail("A saved port needs confirmation")
+        } catch let error as ServerProcess.PortInUse {
+            XCTAssertEqual(error.port, other.port)
+        }
+        XCTAssertFalse(server.isRunning)
+        XCTAssertEqual(attempts, [other.port])
+        attempts.removeAll()
+        do {
+            _ = try await server.startAndWait(settings: requested, allowAlternate: true, environment: environment)
+            XCTFail("The stand-in exits without starting")
+        } catch let error as ServerProcess.Failure {
+            XCTAssertTrue(error.description.contains("stopped while starting"))
+        }
+        XCTAssertEqual(attempts.count, 2, "Only a port conflict should trigger a retry")
+        let replacement = try XCTUnwrap(attempts.last)
+        XCTAssertNotEqual(replacement, other.port)
+        XCTAssertTrue(ShellSettings.validPorts.contains(replacement))
+        XCTAssertEqual(try String(contentsOf: testPaths.serverLog, encoding: .utf8),
+                       "\(replacement) http://127.0.0.1:\(replacement) 1\n")
+        XCTAssertTrue(ServerProcess.isListening(on: other.port))
     }
 
     func testAMissingServerProgramIsReportedPlainly() throws {

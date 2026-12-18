@@ -6,7 +6,7 @@
 // The rail down the left side of the workbench layout: the screens for working
 // through mail, and at the bottom the way into the server's own screens.
 
-import { useSuggestedMoves } from '../NativeTools';
+import { useSuggestedMoves } from '../nativeToolActions';
 import React from 'react';
 import { Cable, Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
 import {

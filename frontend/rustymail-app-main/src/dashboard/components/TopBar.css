@@ -1,13 +1,11 @@
-/* The 176 × 32 leading area matches the Mac window's drag target in MailWebView.
-   Native window buttons sit over the first 72 points. Keep the row edge-aligned
-   on wide displays and let long account names truncate before crowding search. */
+/* The first 176 × 32 points belong to the window drag target in MailWebView.
+   Equal side columns keep search centered as the active account changes. */
 .mac-title-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(176px, 1fr) min(43vw, 540px) minmax(176px, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   height: 32px;
-  padding-right: 10px;
+  gap: 12px;
 }
 
 .mac-title-row [data-mail-title] {
@@ -20,22 +18,146 @@
   -webkit-user-select: none;
 }
 
-.mac-title-row [data-testid="top-search-box"] {
-  min-width: 284px;
+.mac-title-row .mail-search {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  border-radius: 999px;
+  background: hsl(var(--foreground) / 6%);
+  color: hsl(var(--foreground) / 62%);
+  transition: background-color 140ms, box-shadow 140ms;
 }
 
-.mac-title-row input[type="search"],
-.mac-title-row > :last-child > button {
-  height: 26px;
-  padding-block: 0;
+.mac-title-row .mail-search:hover {
+  background: hsl(var(--foreground) / 9%);
+}
+
+.mac-title-row .mail-search:focus-within {
+  background: hsl(var(--card));
+  box-shadow: 0 0 0 1.5px hsl(var(--ring) / 85%);
+}
+
+.mac-title-row .mail-search > svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+}
+
+.mac-title-row .mail-search:focus-within > svg {
+  color: hsl(var(--primary));
+}
+
+.mac-title-row .mail-search input {
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0 38px 0 32px;
+  box-shadow: none;
   font-size: 13px;
+  color: hsl(var(--foreground));
+  caret-color: hsl(var(--primary));
+  appearance: none;
+  -webkit-appearance: none;
 }
 
-.mac-title-row > :last-child > button {
-  flex-shrink: 0;
+.mac-title-row .mail-search input::placeholder {
+  color: hsl(var(--foreground) / 62%);
 }
 
-.mac-title-row > :last-child > button:first-child {
+.mac-title-row .mail-search kbd {
+  right: 12px;
+  border: 0;
+  padding: 0;
+  font: 500 11px/1 system-ui;
+  color: inherit;
+}
+
+.mac-title-row .mail-search:focus-within kbd {
+  visibility: hidden;
+}
+
+.mac-title-row .mail-search button {
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.mac-title-actions {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.mac-title-actions > button:not(.mac-ask) {
+  flex: none;
+  min-width: 28px;
+  width: auto;
+  height: 26px;
+  padding: 0 6px;
+  color: hsl(var(--foreground) / 74%);
+  font-size: 13px;
+  gap: 4px;
+}
+
+.mac-title-actions > button.mac-account {
   flex-shrink: 1;
-  padding-inline: 10px;
+}
+
+.mac-title-actions > button:not(.mac-ask):is(:hover, [data-state="open"]) {
+  background: hsl(var(--foreground) / 8%);
+  color: hsl(var(--foreground));
+}
+
+.mac-title-actions .mac-account svg:only-child {
+  width: 18px;
+  height: 18px;
+}
+
+.mac-title-actions .mac-account span + svg {
+  width: 13px;
+  height: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mac-title-row .mail-search { transition: none; }
+}
+
+.mac-title-actions > button:focus-visible {
+  box-shadow: 0 0 0 1.5px hsl(var(--ring));
+}
+
+/* Keep the accent quiet until the reader asks for help. */
+.mac-title-actions .mac-ask {
+  flex: none;
+  margin-right: auto;
+  height: 24px;
+  padding: 0 11px;
+  gap: 5px;
+  color: #6731b6;
+  background: rgb(104 55 196 / 14%);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dark .mac-title-actions .mac-ask {
+  color: #c1a5ff;
+  background: rgb(162 127 247 / 14%);
+}
+
+.mac-title-row .mac-title-actions .mac-ask:is(:hover, :active, [aria-expanded=true]) {
+  color: white;
+  background: #6e39c8;
+}
+
+.mac-title-actions .mac-ask:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
 }
