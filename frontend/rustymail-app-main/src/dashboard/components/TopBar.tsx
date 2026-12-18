@@ -6,6 +6,9 @@
 
 import React from 'react';
 import './TopBar.css';
+import { mailActions } from './nativeToolActions';
+import AskMenu, { type InlineAsk } from './AskMenu';
+import TopSearchBox, { type TopSearchBoxProps } from './search/TopSearchBox';
 import { Button } from '@/components/ui/button';
 import { Sun, Moon, Monitor, LogOut } from 'lucide-react';
 import { logOut } from '@/dashboard/api/session';
@@ -25,20 +28,26 @@ import ServerPickers from './ServerPickers';
 import { useAccount } from '@/contexts/AccountContext';
 
 interface TopBarProps {
-  onAddAccount?: () => void;
+  inlineAsk?: InlineAsk;
+  onManageAccounts?: () => void;
+  onAddAccount: () => void;
+  onOpenAssistant?: () => void;
   /** The search box, in the layouts that keep one in the top bar. */
-  searchBox?: React.ReactNode;
+  search?: TopSearchBoxProps;
 }
 
-const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
-  const { theme, setTheme } = useTheme();
+const TopBar: React.FC<TopBarProps> = ({ onAddAccount, onOpenAssistant, search, inlineAsk, onManageAccounts }) => {
+  const { setTheme } = useTheme();
   const { accounts, loading: isAccountsLoading } = useAccount();
   const mailControlsShown = showsMailControls(isAccountsLoading, accounts.length, configuredServerPickersPlace);
   useSavedModelRestore();
   // The same dashboard can also open in a browser, which has its own window controls.
-  const native = configuredServerPickersPlace === 'models-tab' &&
-    !!(window as Window & { webkit?: { messageHandlers?: { mailActions?: unknown } } })
-      .webkit?.messageHandlers?.mailActions;
+  const native = configuredServerPickersPlace === 'models-tab' && !!mailActions();
+
+  const signOut = async () => {
+    await logOut();
+    window.location.reload();
+  };
 
   return (
     <header
@@ -54,11 +63,13 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
           </div>
         </div>
 
-        {searchBox}
+        {search && <TopSearchBox {...search} native={native} />}
 
-        {/* Keep account and Sign out together. The pickers get their own row on narrow windows. */}
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 max-lg:w-full">
-          <AccountSelector onAddAccount={onAddAccount} />
+        <div className={native
+          ? 'mac-title-actions'
+          : 'ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 max-lg:w-full'}>
+          {native && search && onOpenAssistant && <AskMenu inline={inlineAsk} onOpenAssistant={onOpenAssistant} onAddAccount={onAddAccount} />}
+          {!native && <AccountSelector onAddAccount={onAddAccount} />}
 
           {mailControlsShown && (
             <div className="order-last flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 lg:contents">
@@ -66,22 +77,15 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
             </div>
           )}
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Sign out"
-            onClick={async () => {
-              await logOut();
-              window.location.reload();
-            }}
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="sr-only">Sign out</span>
-          </Button>
+          {!native && (
+            <Button variant="ghost" size="icon" className="h-8 w-8" title="Sign out" onClick={signOut}>
+              <LogOut className="h-4 w-4" />
+              <span className="sr-only">Sign out</span>
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Appearance">
                 <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
                 <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
                 <span className="sr-only">Toggle theme</span>
@@ -102,6 +106,7 @@ const TopBar: React.FC<TopBarProps> = ({ onAddAccount, searchBox }) => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {native && <AccountSelector onAddAccount={onAddAccount} onManageAccounts={onManageAccounts} onSignOut={signOut} />}
         </div>
       </div>
     </header>

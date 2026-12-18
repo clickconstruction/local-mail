@@ -6,7 +6,9 @@ import RustyMailShell
 
 extension Notification.Name {
     static let reviewMoves = Notification.Name("LocalMail.reviewMoves")
+    static let setupSharing = Notification.Name("LocalMail.setupSharing")
     static let setupClaude = Notification.Name("LocalMail.setupClaude")
+    static let setupModels = Notification.Name("LocalMail.setupModels")
 }
 
 private struct ActionFailure: LocalizedError {
@@ -50,12 +52,32 @@ final class ActionBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         switch args["op"] as? String {
+        case "accountSharing":
+            if args["action"] as? String == "resume" {
+                Task { @MainActor in
+                    do {
+                        try await SharingService.shared.resume(args)
+                        replyHandler(true, nil)
+                    } catch { replyHandler(nil, error.localizedDescription) }
+                }
+                return
+            }
+            do { replyHandler(try SharingService.shared.handle(args), nil) }
+            catch { replyHandler(nil, error.localizedDescription) }
+            return
+        case "askConfigured":
+            replyHandler(MailQuestion.configured(ShellSettings(defaults: .standard)), nil)
+            return
         case "suggestedMoveCount":
             replyHandler(AppModel.shared.suggestedMoves, nil)
             return
-        case "reviewMoves", "setupClaude":
-            let name: Notification.Name = args["op"] as? String == "reviewMoves" ? .reviewMoves : .setupClaude
-            NotificationCenter.default.post(name: name, object: nil)
+        case "reviewMoves":
+            NotificationCenter.default.post(name: .reviewMoves, object: nil)
+            replyHandler(true, nil)
+            return
+        case "setupClaude", "setupModels":
+            let pane: Notification.Name = args["op"] as? String == "setupModels" ? .setupModels : .setupClaude
+            NotificationCenter.default.post(name: pane, object: nil)
             replyHandler(true, nil)
             return
         default: break
@@ -83,6 +105,12 @@ final class ActionBridge: NSObject, WKScriptMessageHandlerWithReply {
             return text
         }
         switch try field("op") {
+        case "askLocal":
+            guard let question = MailQuestion(settings: ShellSettings(defaults: .standard), prompt: try field("prompt"))
+            else { throw ActionFailure("Choose an assistant model in Settings → Models.") }
+            let result = try await request(question.url.absoluteString, body: question.body, headers: [:], service: "Local model")
+            guard let answer = question.answer(result) else { throw ActionFailure("The local model returned no answer.") }
+            return answer
         case "ask":
             return try await suggest(try field("prompt"), online: try field("mode") == "online")
         case "availability", "hold":

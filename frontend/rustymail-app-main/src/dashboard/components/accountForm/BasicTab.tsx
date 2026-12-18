@@ -19,6 +19,7 @@ import type { Account, AccountFormData, AutoConfigResult } from '../../../types'
 import { GoogleSignIn } from './GoogleSignIn';
 
 interface BasicTabProps {
+  fixedAddress?: boolean;
   account: Account | null | undefined;
   formData: AccountFormData;
   setFormData: React.Dispatch<React.SetStateAction<AccountFormData>>;
@@ -42,7 +43,7 @@ interface BasicTabProps {
 }
 
 export const BasicTab: React.FC<BasicTabProps> = ({
-  account,
+  fixedAddress, account,
   formData,
   setFormData,
   changeEmail,
@@ -84,7 +85,7 @@ export const BasicTab: React.FC<BasicTabProps> = ({
           aria-describedby={account ? undefined : 'mail-settings-status'}
           placeholder="you@example.com"
           required
-          disabled={!!account || oauthLoading}
+          disabled={!!fixedAddress || !!account || oauthLoading}
         />
         {!account && (
           <div id="mail-settings-status" role="status" className="flex items-center gap-2 text-sm text-muted-foreground">

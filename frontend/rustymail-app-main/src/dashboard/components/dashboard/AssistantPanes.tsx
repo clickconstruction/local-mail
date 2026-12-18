@@ -14,6 +14,7 @@ import ColumnSplitter from './ColumnSplitter';
 import type { Account } from '@/types';
 
 interface AssistantPanesProps {
+  inputRef: React.RefObject<HTMLInputElement | null>;
   // Share of the tab's height, in percent.
   heightPercent: number;
   // The assistant's share of the width, in percent.
@@ -27,6 +28,7 @@ interface AssistantPanesProps {
 }
 
 const AssistantPanes: React.FC<AssistantPanesProps> = ({
+  inputRef,
   heightPercent,
   chatbotWidthPercent,
   isResizing,
@@ -43,7 +45,7 @@ const AssistantPanes: React.FC<AssistantPanesProps> = ({
           <p className="text-muted-foreground">Loading account...</p>
         </div>
       ) : (
-        <ChatbotPanel currentFolder={currentFolder} accountId={currentAccount.id} />
+        <ChatbotPanel inputRef={inputRef} currentFolder={currentFolder} accountId={currentAccount.id} />
       )}
     </div>
 
