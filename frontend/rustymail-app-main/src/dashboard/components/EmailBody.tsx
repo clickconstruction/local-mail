@@ -19,6 +19,9 @@ import AskPanel from './ask/AskPanel';
 import { matchingPassage } from './ask/mailQuestion';
 import ReaderTools from './ReaderTools';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
+import { plainTextFromHtml } from '../utils/plainTextFromHtml';
+import { useReadingMode } from '../hooks/useReadingMode';
+import { opensFormatted, opensWithImages, readingModeChoice, type ReadingMode } from './reader/readingMode';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useAuthenticatedImages } from '../hooks/useAuthenticatedImages';
 import MailActions from './mailActions/MailActions';
@@ -67,12 +70,24 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
   const [currentMessageId, setCurrentMessageId] = useState<string>('');
   const [loadingAttachments, setLoadingAttachments] = useState(true);
-  const [viewMode, setViewMode] = useState<'html' | 'text'>('html');
+  // The reading mode says how every mail opens. HTML, Plain text and Show images
+  // then change this one mail only: the next mail opens as the mode says again.
+  const [readingMode, setReadingMode] = useReadingMode();
+  const [chosenView, setChosenView] = useState<'html' | 'text' | null>(null);
+  const viewMode = chosenView ?? (opensFormatted(readingMode) ? 'html' : 'text');
   // Remote images stay off until shown, per email: the key names the email
   // they were shown for, so selecting another email hides them again.
   const imagesKey = `${currentAccount?.id}|${currentFolder}|${selectedEmailContext?.uid}`;
   const [imagesShownFor, setImagesShownFor] = useState<string | null>(null);
-  const showImages = imagesShownFor === imagesKey;
+  const showImages = opensWithImages(readingMode) || imagesShownFor === imagesKey;
+  const chooseReadingMode = (mode: ReadingMode) => {
+    // The open mail follows the new mode at once.
+    setChosenView(null);
+    setImagesShownFor(null);
+    setReadingMode(mode);
+    const { label, hint } = readingModeChoice(mode);
+    toast({ size: 'compact', duration: 3000, title: label, description: hint });
+  };
 
   // Compose dialog state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -258,6 +273,11 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     [email, showImages, currentAccount?.id]
   );
   useAuthenticatedImages(htmlBodyElement, viewMode === 'html' ? sanitizedHtml : '');
+  // A mail sent as HTML alone still has words to show as plain text.
+  const plainText = useMemo(
+    () => email?.body_text || (email?.body_html ? plainTextFromHtml(email.body_html) : ''),
+    [email]
+  );
 
   const revealPassage = React.useCallback((el: HTMLElement | null) => {
     el?.scrollIntoView({ block: 'nearest' });
@@ -347,8 +367,9 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   return (
     <article className="message-reader h-full min-h-0 flex flex-col bg-background">
       <ReaderTools subject={subject} from={from} to={to} date={date} html={htmlBodyElement}
-        text={email.body_text || ''} formatted={formatted}
-        toggleFormat={email.body_html && email.body_text ? () => { dismissHighlight(highlight || ''); setViewMode(formatted ? 'text' : 'html'); } : undefined}
+        text={plainText} formatted={formatted}
+        readingMode={readingMode} chooseReadingMode={chooseReadingMode}
+        toggleFormat={email.body_html && plainText ? () => { dismissHighlight(highlight || ''); setChosenView(formatted ? 'text' : 'html'); } : undefined}
         showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
         reply={handleReply} forward={handleForward} />
       <div className="flex-1 overflow-y-auto min-h-0">
@@ -377,7 +398,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
                 {email.body_text.slice(passage.start, passage.end)}
               </mark>
               {email.body_text.slice(passage.end)}
-            </> : email.body_text || 'No content'}
+            </> : plainText || 'No content'}
           </div>
         )}
         <div className="p-4">

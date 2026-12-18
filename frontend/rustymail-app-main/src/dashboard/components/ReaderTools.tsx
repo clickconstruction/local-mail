@@ -3,8 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, type LucideIcon } from 'lucide-react';
+import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, Shield, ShieldCheck, ShieldOff, type LucideIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { READING_MODES, type ReadingMode } from './reader/readingMode';
 
 type Mode = 'window' | 'fullscreen' | 'print';
 type Bridge = { postMessage: (payload: Record<string, unknown>) => Promise<unknown> };
@@ -18,6 +19,8 @@ interface Props {
   formatted: boolean;
   toggleFormat?: () => void;
   showImages?: () => void;
+  readingMode: ReadingMode;
+  chooseReadingMode: (mode: ReadingMode) => void;
   reply: () => void;
   forward: () => void;
 }
@@ -59,6 +62,31 @@ function Tool({ label, icon: Icon, run, disabled, always = false }: {
       <Icon aria-hidden className="h-4 w-4 shrink-0" />
       <span className={always ? 'reader-action-name' : 'reader-tool-name'}>{label}</span>
     </button>
+  );
+}
+
+const MODE_ICONS: Record<ReadingMode, LucideIcon> = { full: ShieldOff, safe: Shield, 'very-safe': ShieldCheck };
+
+// Three presses side by side, one of them on: how every mail opens. The mode in
+// use shows its name; the other two show it when pointed at.
+function ReadingModeSwitch({ mode, choose }: { mode: ReadingMode; choose: (mode: ReadingMode) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Reading mode" className="inline-flex h-8 shrink-0 items-center rounded-md border p-0.5">
+      {READING_MODES.map((choice) => {
+        const Icon = MODE_ICONS[choice.mode];
+        const on = choice.mode === mode;
+        return (
+          <button key={choice.mode} type="button" role="radio" aria-checked={on}
+            aria-label={`${choice.label} reading mode`} title={`${choice.label}: ${choice.hint}`}
+            onClick={() => { if (!on) choose(choice.mode); }}
+            className={'inline-flex h-full items-center gap-1.5 rounded px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring '
+              + (on ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+            <Icon aria-hidden className="h-4 w-4 shrink-0" />
+            {on && <span>{choice.label}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -105,8 +133,9 @@ export default function ReaderTools(props: Props) {
       <Tool icon={Forward} label="Forward" run={props.forward} />
       {props.toggleFormat && <Tool icon={props.formatted ? FileText : Code} label={props.formatted ? 'Plain text' : 'HTML'} run={props.toggleFormat} />}
       {props.showImages && <Tool icon={Image} label="Show images" run={props.showImages} />}
+      <span className="flex-1" />
+      <ReadingModeSwitch mode={props.readingMode} choose={props.chooseReadingMode} />
       {bridge && <>
-        <span className="flex-1" />
         <Tool icon={AppWindow} label="Pop out" run={() => open('window')} disabled={disabled} always />
         <Tool icon={Maximize} label="Full screen" run={() => open('fullscreen')} disabled={disabled} always />
         <Tool icon={Printer} label="Print" run={() => open('print')} disabled={disabled} always />

@@ -10,6 +10,9 @@ import { Button } from '../../../components/ui/button';
 import { RefreshCw, X, Paperclip, Download } from 'lucide-react';
 import type { Account, AttachmentInfo } from '../../../types';
 import { sanitizeEmailHtml } from '../../utils/sanitizeEmailHtml';
+import { plainTextFromHtml } from '../../utils/plainTextFromHtml';
+import { useReadingMode } from '../../hooks/useReadingMode';
+import { opensFormatted } from '../reader/readingMode';
 import { formatDate, formatFileSize } from './format';
 import type { Email } from './types';
 
@@ -32,6 +35,9 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
   currentMessageId,
   downloadAttachment,
 }) => {
+  // Very safe shows this window's mail as plain text too.
+  const [readingMode] = useReadingMode();
+  const formatted = opensFormatted(readingMode);
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
@@ -59,7 +65,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
             Date: {formatDate(selectedEmail.date, selectedEmail.internal_date)}
           </p>
         </div>
-        {selectedEmail.body_html ? (
+        {selectedEmail.body_html && formatted ? (
           <div
             className="email-html-content mb-4"
             dangerouslySetInnerHTML={{
@@ -72,7 +78,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
           />
         ) : (
           <div className="mb-4 whitespace-pre-wrap text-foreground">
-            {selectedEmail.body_text || 'No content'}
+            {selectedEmail.body_text || (selectedEmail.body_html && plainTextFromHtml(selectedEmail.body_html)) || 'No content'}
           </div>
         )}
 

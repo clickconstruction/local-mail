@@ -196,6 +196,23 @@ undo the override. The dashboard remembers the view and account-specific sender
 preferences (hashed keys) locally. Grouping does not move or mark messages.
 **Process** still offers one-at-a-time and batch decisions.
 
+### Reading modes
+
+The three-part switch above a message sets how every message opens. The choice is
+remembered.
+
+- **Full** shows each message as it was sent, images included. A sender can tell when
+  you open a message, because its images load from their server.
+- **Safe** is the default. Messages keep their layout, and images are held back until
+  you choose **Show images** for that message. Images a message would load as a
+  background are held back too.
+- **Very safe** shows plain text only. A link shows the address it really goes to. A
+  message sent without a plain-text part has its words taken from its layout, without
+  showing it.
+
+**Show images**, **HTML** and **Plain text** change the open message only. The next
+message opens as the mode says.
+
 ### Reading and printing mail
 
 In Mail and Process, use **Pop out** to keep a read-only copy of a message open while moving through the inbox. Each copy has its own **Keep on Top** checkbox. **Full screen** opens a separate reader that closes when you exit full screen. Both views use the displayed message without fetching remote images. Some images may appear as text labels.
