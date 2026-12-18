@@ -196,6 +196,13 @@ undo the override. The dashboard remembers the view and account-specific sender
 preferences (hashed keys) locally. Grouping does not move or mark messages.
 **Process** still offers one-at-a-time and batch decisions.
 
+### Folders beside the mail list
+
+Drag the bar between the folders and the mail list to make the folders wider or
+narrower. Drag it far to the left to hide them. The handle on the bar hides and shows
+them, and so does a double-click on the bar. Pressing **Mail** in the rail while you are
+already on Mail does the same. The width and whether the folders show are remembered.
+
 ### Reading modes
 
 The three-part switch above a message sets how every message opens. The choice is

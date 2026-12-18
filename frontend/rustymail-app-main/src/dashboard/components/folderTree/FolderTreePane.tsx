@@ -19,9 +19,13 @@ const INDENT_REM = 0.875;
 interface FolderTreePaneProps {
   currentFolder: string;
   setCurrentFolder: (folder: string) => void;
+  /** A width someone chose by dragging, in pixels. Without one the pane sizes itself to the window. */
+  width?: number | null;
+  /** Gives the pane's element to whoever measures it. */
+  paneRef?: (element: HTMLElement | null) => void;
 }
 
-const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurrentFolder }) => {
+const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurrentFolder, width, paneRef }) => {
   const { currentAccount } = useAccount();
   const { data } = useCachedFolders(currentAccount?.id);
   const { collapsed, toggle } = useCollapsedFolders();
@@ -37,7 +41,9 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
 
   return (
     <nav
-      className="h-full w-36 lg:w-40 xl:w-48 shrink-0 overflow-y-auto border-r border-border bg-card py-1.5 text-sm"
+      ref={paneRef}
+      className={'h-full shrink-0 overflow-y-auto bg-card py-1.5 text-sm ' + (width == null ? 'w-36 lg:w-40 xl:w-48' : '')}
+      style={width == null ? undefined : { width }}
       aria-label="Folders"
       data-testid="folder-tree"
     >
