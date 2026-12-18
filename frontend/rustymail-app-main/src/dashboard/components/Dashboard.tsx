@@ -85,9 +85,17 @@ const Dashboard: React.FC = () => {
 
   // Handle OAuth redirect query params (?oauth=success&email=... or ?oauth=error&message=...)
   // Only strip oauth-related params so deep-link params are not wiped if present.
+  const handledOAuth = useRef(false);
   useEffect(() => {
     const oauthStatus = searchParams.get('oauth');
-    if (!oauthStatus) return;
+    if (!oauthStatus) {
+      handledOAuth.current = false;
+      return;
+    }
+    // Router replacement is deferred. A toast or account update can render this
+    // same callback again before the new URL commits. Consume it synchronously.
+    if (handledOAuth.current) return;
+    handledOAuth.current = true;
 
     const pending = sessionStorage.getItem('sharing-after-microsoft');
     sessionStorage.removeItem('sharing-after-microsoft');
@@ -106,7 +114,8 @@ const Dashboard: React.FC = () => {
         title: 'OAuth Successful',
         description: `Account ${email} linked successfully.`,
       });
-      refreshAccounts();
+      // This redirect loads a new document. AccountProvider already loads the
+      // updated account list on mount, including when downloads are paused.
     } else if (oauthStatus === 'error') {
       const message = searchParams.get('message') || 'Unknown error';
       toast({
@@ -121,7 +130,7 @@ const Dashboard: React.FC = () => {
     next.delete('email');
     next.delete('message');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams, toast, refreshAccounts]);
+  }, [searchParams, setSearchParams, toast]);
 
   // Current folder state (shared between EmailList and ChatbotPanel)
   // Initialize from localStorage or default to 'INBOX'
