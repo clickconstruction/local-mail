@@ -4,14 +4,19 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // The email list's server actions: reauthorize, sync, download, delete and move.
+// Deleting moves a mail to the account's trash folder, where it can be put back;
+// only a mail already there is deleted for good, and only after a confirmation.
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { ToastAction, type ToastActionElement } from '../../../components/ui/toast';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch, downloadWithAuth } from '../../api/authFetch';
 import { accountsApi } from '../../api/accounts';
 import { useToast } from '../../../hooks/use-toast';
 import type { Account } from '../../../types';
-import type { Email, EmailContext } from './types';
+import { useDecide, useUndo } from '../process/useProcessQueue';
+import { folderLeaf, isAlreadyInTrash, nextAfterRemoval } from './removal';
+import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
 
 interface UseEmailActionsArgs {
   currentAccount: Account | null;
@@ -20,7 +25,16 @@ interface UseEmailActionsArgs {
   refetch: () => unknown;
   selectedEmail: Email | null;
   setSelectedEmail: (email: Email | null) => void;
-  onEmailSelect: (context: EmailContext | undefined) => void | undefined;
+  /** UID of the mail open in the reading pane. */
+  selectedUid?: number;
+  /** The rows on screen, in order. */
+  visibleEmails: readonly Email[];
+  /** Where the first row sits in its folder's list, or null when the rows are not one list. */
+  firstRowIndex: number | null;
+  /** Take a row out of the list before the server has answered, and put it back. */
+  hideEmail: (uid: number) => void;
+  showEmail: (uid: number) => void;
+  onEmailSelect?: (context: EmailContext | undefined) => void;
   setFolderMovePopup: (popup: { email: Email; x: number; y: number } | null) => void;
 }
 
@@ -31,9 +45,22 @@ export function useEmailActions({
   refetch,
   selectedEmail,
   setSelectedEmail,
+  selectedUid,
+  visibleEmails,
+  firstRowIndex,
+  hideEmail,
+  showEmail,
   onEmailSelect,
   setFolderMovePopup,
 }: UseEmailActionsArgs) {
+  const decide = useDecide();
+  const undo = useUndo();
+  // What is open when a server answer arrives, which can be after the owner moved on.
+  const open = useRef({ selectedUid, selectedEmail });
+  useEffect(() => {
+    open.current = { selectedUid, selectedEmail };
+  });
+
   const handleReauthorize = async () => {
     try {
       const { authorization_url } = await accountsApi.getMicrosoftAuthUrl();
@@ -108,16 +135,52 @@ export function useEmailActions({
     }
   };
 
-  const handleDeleteEmail = async (email: Email, event: React.MouseEvent) => {
-    // Prevent the click from triggering email selection
-    event.stopPropagation();
+  const subjectOf = (email: Email) => email.subject || '(No subject)';
 
+  // Takes the mail out of the list at once and opens the mail that takes its place.
+  // The function it returns puts things back when the server refuses.
+  const leaveList = (email: Email) => {
+    const wasOpen = open.current.selectedUid === email.uid;
+    const next = wasOpen ? nextAfterRemoval(visibleEmails, email.uid) : undefined;
+    hideEmail(email.uid);
+    if (open.current.selectedEmail?.uid === email.uid) setSelectedEmail(null);
+    if (wasOpen) {
+      onEmailSelect?.(next ? {
+        uid: next.mail.uid,
+        message_id: next.mail.message_id,
+        index: firstRowIndex === null ? NOT_IN_A_LIST : firstRowIndex + next.position,
+      } : undefined);
+    }
+    return () => {
+      showEmail(email.uid);
+      // Reopen it only if the reader is still where this removal left it.
+      if (wasOpen && open.current.selectedUid === next?.mail.uid) {
+        onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: NOT_IN_A_LIST });
+      }
+    };
+  };
+
+  const putBack = async (decisionId: number, email: Email) => {
+    try {
+      await undo.mutateAsync({ decisionId });
+      showEmail(email.uid);
+      toast({ title: 'Put back', description: subjectOf(email) });
+    } catch (error) {
+      toast({
+        title: 'Undo Failed',
+        description: error instanceof Error ? error.message : 'The mail could not be put back',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  // Only for a mail already in the trash folder: there is nowhere left to move it.
+  const deleteForGood = async (email: Email) => {
     if (!currentAccount) return;
-
-    if (!window.confirm(`Are you sure you want to delete "${email.subject || '(No subject)'}"`)) {
+    if (!window.confirm(`Permanently delete "${subjectOf(email)}"? This cannot be undone.`)) {
       return;
     }
-
+    const back = leaveList(email);
     try {
       const response = await authFetch(`${API_BASE_URL}/dashboard/emails/delete`, {
         method: 'POST',
@@ -134,24 +197,20 @@ export function useEmailActions({
       if (response.ok) {
         toast({
           title: "Email Deleted",
-          description: "The email has been deleted successfully.",
+          description: "The email has been deleted permanently.",
         });
-        // Refetch emails to update the list
         refetch();
-        // Clear selected email if it was deleted
-        if (selectedEmail?.uid === email.uid) {
-          setSelectedEmail(null);
-          onEmailSelect?.(undefined);
-        }
       } else {
-        const errorData = await response.json();
+        back();
+        const errorData = await response.json().catch(() => null);
         toast({
           title: "Delete Failed",
-          description: errorData.error || "Failed to delete email",
+          description: errorData?.error || "Failed to delete email",
           variant: "destructive",
         });
       }
     } catch (error) {
+      back();
       console.error('Error deleting email:', error);
       toast({
         title: "Delete Error",
@@ -159,6 +218,47 @@ export function useEmailActions({
         variant: "destructive",
       });
     }
+  };
+
+  /** Moves a mail to the trash folder, from its row's button or the delete key. */
+  const removeEmail = async (email: Email) => {
+    if (!currentAccount) return;
+    const back = leaveList(email);
+    try {
+      const decided = await decide.mutateAsync({
+        account_id: currentAccount.id,
+        folder: currentFolder,
+        uids: [email.uid],
+        outcome: 'trash',
+      });
+      const decisionId = decided.decision_ids[0];
+      toast({
+        title: `Moved to ${folderLeaf(decided.to_folder ?? 'Trash')}`,
+        description: subjectOf(email),
+        // The toast types its action as JSX would make it; this file has no JSX.
+        action: decisionId === undefined ? undefined : React.createElement(
+          ToastAction,
+          { altText: 'Undo', onClick: () => void putBack(decisionId, email) },
+          'Undo',
+        ) as unknown as ToastActionElement,
+      });
+    } catch (error) {
+      back();
+      if (isAlreadyInTrash(error)) {
+        return void deleteForGood(email);
+      }
+      toast({
+        title: 'Delete Failed',
+        description: error instanceof Error ? error.message : 'The mail could not be moved to the trash folder',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleDeleteEmail = (email: Email, event: React.MouseEvent) => {
+    // Prevent the click from triggering email selection
+    event.stopPropagation();
+    void removeEmail(email);
   };
 
   const handleMoveToFolder = async (email: Email, targetFolder: string) => {
@@ -227,6 +327,7 @@ export function useEmailActions({
     handleSync,
     downloadAttachment,
     handleDeleteEmail,
+    removeEmail,
     handleMoveToFolder,
   };
 }

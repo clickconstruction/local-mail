@@ -32,6 +32,7 @@ import { useDeepLinkSelect } from './emailList/useDeepLinkSelect';
 import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
+import { isDeleteKey } from './emailList/removal';
 
 export type { EmailContext } from './emailList/types';
 
@@ -82,6 +83,15 @@ const EmailList: React.FC<EmailListProps> = ({
   const inbox = currentFolder.toUpperCase() === 'INBOX';
   const focused = inbox && view === 'focus';
   const [filter, setFilter] = useState('');
+  // Mail on its way to the trash folder: off the list before the server has answered.
+  const [hiddenUids, setHiddenUids] = useState<ReadonlySet<number>>(new Set());
+  const hideEmail = (uid: number) => setHiddenUids(previous => new Set(previous).add(uid));
+  const showEmail = (uid: number) => setHiddenUids(previous => {
+    const next = new Set(previous);
+    next.delete(uid);
+    return next;
+  });
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focused || !searchQuery.trim()) return;
     const timer = setTimeout(() => setFilter(searchQuery.trim()), 250);
@@ -120,6 +130,7 @@ const EmailList: React.FC<EmailListProps> = ({
     setPages({});
     setCurrentPage(1);
     setSelectedEmail(null);
+    setHiddenUids(new Set());
     setSearchQuery('');
     setSearchVisible(false);
   }
@@ -173,8 +184,39 @@ const EmailList: React.FC<EmailListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentAccount?.id, foldersData]);
 
+  // Filter emails based on search query (client-side filtering)
+  const loadedEmails = data?.emails;
+  const filteredEmails = React.useMemo(() => {
+    if (focused || !loadedEmails || !searchQuery.trim()) {
+      return loadedEmails || [];
+    }
+    const query = searchQuery.toLowerCase();
+    return loadedEmails.filter(email => {
+      const subject = (email.subject || '').toLowerCase();
+      const from = (email.from_name || email.from_address || '').toLowerCase();
+      const to = (email.to_addresses || []).join(' ').toLowerCase();
+      const body = (email.body_text || '').toLowerCase();
+      return subject.includes(query) || from.includes(query) || to.includes(query) || body.includes(query);
+    });
+  }, [loadedEmails, searchQuery, focused]);
+
+  // The rows on screen: what was loaded, less the mail on its way out.
+  const shownEmails = React.useMemo(
+    () => filteredEmails.filter(email => !hiddenUids.has(email.uid)),
+    [filteredEmails, hiddenUids]);
+  const loadedSections = data?.sections;
+  const shownSections = React.useMemo(
+    () => loadedSections?.map(section => ({ ...section, emails: section.emails.filter(email => !hiddenUids.has(email.uid)) })),
+    [loadedSections, hiddenUids]);
+  const visibleEmails = React.useMemo(
+    () => shownSections ? shownSections.flatMap(section => section.emails) : shownEmails,
+    [shownSections, shownEmails]);
+
   const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
-  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, handleMoveToFolder } = useEmailActions({ currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, onEmailSelect, setFolderMovePopup });
+  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, removeEmail, handleMoveToFolder } = useEmailActions({
+    currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
+    firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize,
+    hideEmail, showEmail, onEmailSelect, setFolderMovePopup });
 
   const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
 
@@ -202,22 +244,6 @@ const EmailList: React.FC<EmailListProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, isFetching, currentPage, currentAccount?.id, currentFolder, focused]);
-
-  // Filter emails based on search query (client-side filtering)
-  const loadedEmails = data?.emails;
-  const filteredEmails = React.useMemo(() => {
-    if (focused || !loadedEmails || !searchQuery.trim()) {
-      return loadedEmails || [];
-    }
-    const query = searchQuery.toLowerCase();
-    return loadedEmails.filter(email => {
-      const subject = (email.subject || '').toLowerCase();
-      const from = (email.from_name || email.from_address || '').toLowerCase();
-      const to = (email.to_addresses || []).join(' ').toLowerCase();
-      const body = (email.body_text || '').toLowerCase();
-      return subject.includes(query) || from.includes(query) || to.includes(query) || body.includes(query);
-    });
-  }, [loadedEmails, searchQuery, focused]);
 
   // When searching, pagination is based on filtered results
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
@@ -251,6 +277,30 @@ const EmailList: React.FC<EmailListProps> = ({
       return () => document.removeEventListener('keydown', handleEsc);
     }
   }, [selectedEmail]);
+
+  // The delete key moves the open mail to the trash folder: the one in the preview, or
+  // else the one in the reading pane. The handler is kept in a ref so the one listener
+  // always acts on what is on screen now.
+  const onDeleteKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    onDeleteKey.current = (event) => {
+      if (event.defaultPrevented || !isDeleteKey(event, event.target as HTMLElement | null)) return;
+      // The list stays mounted behind the other screens, where the key is not its own.
+      if (!listRef.current?.offsetParent) return;
+      // A compose window or a confirmation owns its keys; the preview is this list's own dialog.
+      const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
+      if (dialogs > (selectedEmail ? 1 : 0)) return;
+      const open = selectedEmail ?? visibleEmails.find(email => email.uid === selectedUid);
+      if (!open) return;
+      event.preventDefault();
+      void removeEmail(open);
+    };
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onDeleteKey.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   if (!currentAccount) {
     return (
@@ -290,7 +340,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   return (
     <>
-    <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
+    <Card ref={listRef} className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
       {/* The toolbar stays on one line at any list width: the folder picker shrinks, the
           count and the Compose label only show when the toolbar itself (not the window)
           is wide enough for them, and the count makes way for the sync progress bar. */}
@@ -359,15 +409,15 @@ const EmailList: React.FC<EmailListProps> = ({
           </div>
         ) : (
           <>
-            {filteredEmails.length === 0 && (
+            {visibleEmails.length === 0 && (
               <p className="p-6 text-center text-sm text-muted-foreground">
                 {searchQuery ? 'No matching mail.' : 'No mail downloaded in this folder yet.'}
               </p>
             )}
             <EmailRows key={listKey + view + currentPage}
-              focus={data?.sections ? { sections: data.sections, rules, filtering: !!searchQuery.trim(), setRule,
+              focus={shownSections ? { sections: shownSections, rules, filtering: !!searchQuery.trim(), setRule,
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
             {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}

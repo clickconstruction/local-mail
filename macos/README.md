@@ -202,6 +202,14 @@ In Mail and Process, use **Pop out** to keep a read-only copy of a message open 
 
 Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the subject, sender, recipients, date and message text. It omits images, attachments and app controls. You can save a PDF or cancel in the dialog.
 
+### Deleting mail
+
+With a message open, press **Delete** (or fn-Delete) to move it to the account's trash
+folder. The next message in the list opens in its place. The trash button on a row does
+the same. Choose **Undo** in the notice to put the message back. Nothing is deleted
+permanently this way. A message already in the trash folder asks for confirmation first,
+and that deletion cannot be undone. The key does nothing while you are typing in a field.
+
 ## Share an account listing on this Mac
 
 In each login, open **Settings → Sharing** and enter the other person's Mac login
