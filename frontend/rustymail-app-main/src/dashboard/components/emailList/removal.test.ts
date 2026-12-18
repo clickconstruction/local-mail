@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/emailList/removal.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { folderLeaf, isAlreadyInTrash, isDeleteKey, nextAfterRemoval } from './removal.ts';
+import { isAlreadyInTrash, isDeleteKey, nextAfterRemoval } from './removal.ts';
 
 const list = [{ uid: 30 }, { uid: 20 }, { uid: 10 }];
 
@@ -50,12 +50,6 @@ test('a modifier or a held key does not delete', () => {
   assert.equal(isDeleteKey({ key: 'Backspace', altKey: true }), false);
   assert.equal(isDeleteKey({ key: 'Backspace', shiftKey: true }), false);
   assert.equal(isDeleteKey({ key: 'Backspace', repeat: true }), false);
-});
-
-test('a folder is named by the last part of its path', () => {
-  assert.equal(folderLeaf('Deleted'), 'Deleted');
-  assert.equal(folderLeaf('INBOX.Trash'), 'Trash');
-  assert.equal(folderLeaf('[Gmail]/Trash'), 'Trash');
 });
 
 test('only the server saying the mail is in Trash already leads to deleting for good', () => {

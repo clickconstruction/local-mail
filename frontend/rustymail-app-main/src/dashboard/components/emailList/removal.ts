@@ -60,8 +60,3 @@ export function nextAfterRemoval<T extends { uid: number }>(
   if (at > 0) return { mail: visible[at - 1], position: at - 1 };
   return undefined;
 }
-
-/** The last part of a folder's path, as the list names it ("INBOX.Deleted" → "Deleted"). */
-export function folderLeaf(folder: string): string {
-  return folder.split(/[./]/).filter(Boolean).pop() ?? folder;
-}

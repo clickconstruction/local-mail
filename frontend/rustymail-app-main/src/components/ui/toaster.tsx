@@ -18,17 +18,23 @@ export function Toaster() {
 
   return (
     <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
+      {toasts.map(function ({ id, title, description, action, size, ...props }) {
+        const compact = size === "compact"
         return (
-          <Toast key={id} {...props}>
-            <div className="grid gap-1">
-              {title && <ToastTitle>{title}</ToastTitle>}
+          <Toast key={id} size={size} {...props}>
+            <div className={compact ? "flex min-w-0 items-baseline gap-2" : "grid gap-1"}>
+              {title && (
+                <ToastTitle className={compact ? "shrink-0" : undefined}>{title}</ToastTitle>
+              )}
               {description && (
-                <ToastDescription>{description}</ToastDescription>
+                <ToastDescription className={compact ? "max-w-[15rem] truncate opacity-70" : undefined}>
+                  {description}
+                </ToastDescription>
               )}
             </div>
             {action}
-            <ToastClose />
+            {/* A compact notice leaves by itself, so it keeps no room for a close button. */}
+            {!compact && <ToastClose />}
           </Toast>
         )
       })}

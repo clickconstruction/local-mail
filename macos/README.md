@@ -206,9 +206,11 @@ Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the
 
 With a message open, press **Delete** (or fn-Delete) to move it to the account's trash
 folder. The next message in the list opens in its place. The trash button on a row does
-the same. Choose **Undo** in the notice to put the message back. Nothing is deleted
-permanently this way. A message already in the trash folder asks for confirmation first,
-and that deletion cannot be undone. The key does nothing while you are typing in a field.
+the same. A one-line notice appears at once with an **Undo** button, and stays for eight
+seconds, or longer while the pointer is on it. Undo puts the message back and opens it
+again. Nothing is deleted permanently this way. A message already in the trash folder asks
+for confirmation first, and that deletion cannot be undone. The key does nothing while you
+are typing in a field.
 
 ## Share an account listing on this Mac
 
