@@ -205,6 +205,21 @@ narrower. Drag it far to the left to hide them, and back to the right to show th
 arrow on that button says which. The width and whether the folders show
 are remembered.
 
+### Smart suggest
+
+A mail left open for five seconds gets a small card in the reader's bottom right
+corner: **Suggest a next action?** Press **Suggest** and the assistant model on this Mac
+reads the mail and names one next action with its reason: reply, forward, make it a
+task, find a time to meet, delete it, or nothing to do. The card then carries one button
+that starts that action. Nothing is asked of the model before you press Suggest, and
+nothing is done to the mail before you press the button. Delete moves the mail to the
+trash folder with the same Undo as the Delete key.
+
+The sparkle in the bar above a mail turns smart suggest off and on, and so does **Turn
+off** on the card. The choice is remembered. It needs an assistant model chosen in
+Settings → Models; without one the card says so and opens that window. It shows beside
+the mail list only, not on the Search or Process screens.
+
 ### Reading modes
 
 The three-part switch above a message sets how every message opens. The choice is

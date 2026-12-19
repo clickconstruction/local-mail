@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, Shield, ShieldCheck, ShieldOff, type LucideIcon } from 'lucide-react';
+import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, Shield, ShieldCheck, ShieldOff, Sparkles, type LucideIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { READING_MODES, type ReadingMode } from './reader/readingMode';
 
@@ -21,6 +21,8 @@ interface Props {
   showImages?: () => void;
   readingMode: ReadingMode;
   chooseReadingMode: (mode: ReadingMode) => void;
+  /** Smart suggest's switch, in the readers that offer it. */
+  smartSuggest?: { on: boolean; toggle: () => void };
   reply: () => void;
   forward: () => void;
 }
@@ -134,6 +136,16 @@ export default function ReaderTools(props: Props) {
       {props.toggleFormat && <Tool icon={props.formatted ? FileText : Code} label={props.formatted ? 'Plain text' : 'HTML'} run={props.toggleFormat} />}
       {props.showImages && <Tool icon={Image} label="Show images" run={props.showImages} />}
       <span className="flex-1" />
+      {bridge && props.smartSuggest && (
+        <button type="button" aria-label="Smart suggest" aria-pressed={props.smartSuggest.on} onClick={props.smartSuggest.toggle}
+          title={props.smartSuggest.on
+            ? 'Smart suggest is on: a mail open for 5 seconds gets an offer to suggest a next action. Press to turn it off.'
+            : 'Smart suggest is off. Press to turn it on.'}
+          className={'inline-flex h-8 w-8 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring '
+            + (props.smartSuggest.on ? 'bg-primary/15 text-primary hover:bg-primary/25' : 'text-muted-foreground opacity-60 hover:bg-muted hover:text-foreground hover:opacity-100')}>
+          <Sparkles aria-hidden className="h-4 w-4" />
+        </button>
+      )}
       <ReadingModeSwitch mode={props.readingMode} choose={props.chooseReadingMode} />
       {bridge && <>
         <Tool icon={AppWindow} label="Pop out" run={() => open('window')} disabled={disabled} always />

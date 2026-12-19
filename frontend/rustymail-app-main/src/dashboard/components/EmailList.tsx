@@ -32,7 +32,7 @@ import { useDeepLinkSelect } from './emailList/useDeepLinkSelect';
 import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
-import { isDeleteKey } from './emailList/removal';
+import { isDeleteKey, DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
 
 export type { EmailContext } from './emailList/types';
 
@@ -282,6 +282,7 @@ const EmailList: React.FC<EmailListProps> = ({
   // else the one in the reading pane. The handler is kept in a ref so the one listener
   // always acts on what is on screen now.
   const onDeleteKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  const onDeleteAsked = useRef<(uid: number) => void>(() => {});
   useEffect(() => {
     onDeleteKey.current = (event) => {
       if (event.defaultPrevented || !isDeleteKey(event, event.target as HTMLElement | null)) return;
@@ -295,11 +296,26 @@ const EmailList: React.FC<EmailListProps> = ({
       event.preventDefault();
       void removeEmail(open);
     };
+    // The reader asks for the same thing when its suggestion to delete is accepted.
+    onDeleteAsked.current = (uid) => {
+      if (!listRef.current?.offsetParent) return;
+      const open = visibleEmails.find(email => email.uid === uid);
+      if (open) void removeEmail(open);
+      else toast({ title: 'Not deleted', description: 'This mail is not on the page of the list you are on.', variant: 'destructive' });
+    };
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onDeleteKey.current(event);
+    const asked = (event: Event) => {
+      const uid = (event as CustomEvent<{ uid?: number }>).detail?.uid;
+      if (typeof uid === 'number') onDeleteAsked.current(uid);
+    };
     window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
+    window.addEventListener(DELETE_OPEN_MAIL_EVENT, asked);
+    return () => {
+      window.removeEventListener('keydown', listener);
+      window.removeEventListener(DELETE_OPEN_MAIL_EVENT, asked);
+    };
   }, []);
 
   if (!currentAccount) {

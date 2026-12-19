@@ -62,7 +62,7 @@ const MailPanes: React.FC<MailPanesProps> = ({
     <ColumnSplitter isResizing={isResizing} onResizeStart={onResizeStart} className="h-full !w-2 !px-0" />
 
     <div className="overflow-hidden min-h-0 min-w-[260px]" style={{ width: `${100 - listWidthPercent}%` }}>
-      <EmailBody onCloseAsk={onCloseAsk} currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} />
+      <EmailBody onCloseAsk={onCloseAsk} currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} smartSuggest />
     </div>
     </div>
   </div>

@@ -60,3 +60,7 @@ export function nextAfterRemoval<T extends { uid: number }>(
   if (at > 0) return { mail: visible[at - 1], position: at - 1 };
   return undefined;
 }
+
+// Asks the mail list to move the mail in the reading pane to the trash folder, the
+// way the delete key does. The detail carries the mail's uid.
+export const DELETE_OPEN_MAIL_EVENT = 'localmail:delete-open-mail';

@@ -1,6 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. https://mozilla.org/MPL/2.0/
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, FileText, ListChecks, Sparkles } from 'lucide-react';
 import type { AttachmentInfo } from '../../../types';
@@ -28,6 +28,8 @@ type Props = {
   messageId: string;
   html: string;
   attachments: AttachmentInfo[];
+  /** Opens the panel on this kind, each time a new one is handed in. */
+  wanted?: { kind: Kind; at: number } | null;
 };
 type FileResult = { id: string; name: string; folder: string };
 type Selected = Source & { key: string; account: string };
@@ -109,8 +111,16 @@ function Panel(props: WithBridge) {
   });
   const [fileIndex, setFileIndex] = useState(0);
   const file = attachments[fileIndex];
+  const details = useRef<HTMLDetailsElement>(null);
+  const { wanted } = props;
+  useEffect(() => {
+    if (!wanted || !details.current) return;
+    client.setQueryData(['mail-action-kind', identity], wanted.kind);
+    details.current.open = true;
+    details.current.scrollIntoView({ block: 'nearest' });
+  }, [wanted, client, identity]);
   return (
-    <details className="space-y-3 border-t pt-2 text-sm">
+    <details ref={details} className="space-y-3 border-t pt-2 text-sm">
       <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">
         <span className="font-medium">Message actions</span>
         <span className="ml-2 text-xs">Find a time{attachments.length ? ' · File a copy' : ''} · Draft a task</span>
