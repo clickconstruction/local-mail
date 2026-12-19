@@ -329,7 +329,7 @@ const Dashboard: React.FC = () => {
               onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
               folderTree={railShown && <>
                 {folderPane.open && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder}
-                  width={folderPane.width} paneRef={setFolderPaneElement} />}
+                  width={folderPane.width} paneRef={setFolderPaneElement} onHide={() => changeFolderPane(toggledFolderPane)} />}
                 <FolderPaneBar pane={folderPane} change={changeFolderPane} paneElement={folderPaneElement} />
               </>}
             />

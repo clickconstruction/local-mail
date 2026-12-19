@@ -199,9 +199,11 @@ preferences (hashed keys) locally. Grouping does not move or mark messages.
 ### Folders beside the mail list
 
 Drag the bar between the folders and the mail list to make the folders wider or
-narrower. Drag it far to the left to hide them. The handle on the bar hides and shows
-them, and so does a double-click on the bar. Pressing **Mail** in the rail while you are
-already on Mail does the same. The width and whether the folders show are remembered.
+narrower. Drag it far to the left to hide them, and back to the right to show them.
+**Hide folders**, below the last folder, puts them away with one press. Pressing
+**Mail** in the rail while you are already on Mail hides and shows them, and the small
+arrow on that button says which. The width and whether the folders show
+are remembered.
 
 ### Reading modes
 

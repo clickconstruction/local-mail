@@ -7,7 +7,7 @@
 // as its names nest, with unread counts.
 
 import React, { useMemo } from 'react';
-import { ChevronDown, ChevronRight, Folder, Inbox } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsLeft, Folder, Inbox } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
 import { useCachedFolders } from '../emailList/useCachedFolders';
 import { INBOX, ancestorPaths, folderDelimiter, folderTree, visibleRows } from './folderTree';
@@ -23,9 +23,11 @@ interface FolderTreePaneProps {
   width?: number | null;
   /** Gives the pane's element to whoever measures it. */
   paneRef?: (element: HTMLElement | null) => void;
+  /** Puts the pane away. With it, the pane ends in a press that does so, below the last folder. */
+  onHide?: () => void;
 }
 
-const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurrentFolder, width, paneRef }) => {
+const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurrentFolder, width, paneRef, onHide }) => {
   const { currentAccount } = useAccount();
   const { data } = useCachedFolders(currentAccount?.id);
   const { collapsed, toggle } = useCollapsedFolders();
@@ -42,11 +44,12 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
   return (
     <nav
       ref={paneRef}
-      className={'h-full shrink-0 overflow-y-auto bg-card py-1.5 text-sm ' + (width == null ? 'w-36 lg:w-40 xl:w-48' : '')}
+      className={'flex h-full shrink-0 flex-col bg-card text-sm ' + (width == null ? 'w-36 lg:w-40 xl:w-48' : '')}
       style={width == null ? undefined : { width }}
       aria-label="Folders"
       data-testid="folder-tree"
     >
+      <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
       {rows.map(({ node, depth, isOpen }) => {
         const isCurrent = node.path === currentFolder;
         const unseen = isOpen ? node.unseen : node.unseenWithin;
@@ -84,6 +87,18 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
           </div>
         );
       })}
+      </div>
+      {onHide && (
+        <button
+          type="button"
+          onClick={onHide}
+          title="Hide folders"
+          className="flex h-8 shrink-0 items-center gap-1.5 border-t border-border px-2 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ChevronsLeft aria-hidden className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Hide folders</span>
+        </button>
+      )}
     </nav>
   );
 };

@@ -2,12 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// The bar on the folder pane's right edge. Drag it to set the pane's width, or
-// far left to close the pane. Its handle, a double-click, or Enter closes and
-// opens the pane; the arrow keys move the bar.
+// The bar on the folder pane's right edge, a plain slider: drag it to set the
+// pane's width, or far left to close the pane, and back out to open it. It
+// carries no button; Mail in the rail and the press at the foot of the pane
+// hide and show the folders. A double-click or Enter does the same, and the arrow keys move the bar.
 
 import React, { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { KEY_STEP, draggedFolderPane, toggledFolderPane, type FolderPane } from './folderPane';
 
 interface FolderPaneBarProps {
@@ -57,17 +57,16 @@ const FolderPaneBar: React.FC<FolderPaneBarProps> = ({ pane, change, paneElement
     }
   };
 
-  const Chevron = pane.open ? ChevronLeft : ChevronRight;
-  const action = pane.open ? 'Hide folders' : 'Show folders';
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Folder pane width"
+      aria-label={pane.open ? 'Folder pane width' : 'Folders are hidden. Drag right to show them.'}
       tabIndex={0}
-      title="Drag to resize the folders. Double-click to hide or show them."
+      title={pane.open ? 'Drag to resize the folders, or far left to hide them' : 'Drag right to show the folders'}
       data-testid="folder-pane-bar"
-      className={'group relative z-10 h-full w-1.5 shrink-0 cursor-col-resize touch-none select-none border-r border-border transition-colors focus-visible:outline-none focus-visible:bg-primary/40 '
+      // The bar is thin to look at and wider to grab: the before box takes the press.
+      className={'relative z-10 h-full w-1.5 shrink-0 cursor-col-resize touch-none select-none border-r border-border transition-colors before:absolute before:inset-y-0 before:-left-1 before:-right-1 before:content-[\'\'] focus-visible:outline-none focus-visible:bg-primary/40 '
         + (dragging ? 'bg-primary/50' : 'bg-muted/40 hover:bg-primary/30')}
       onPointerDown={begin}
       onPointerMove={move}
@@ -75,22 +74,7 @@ const FolderPaneBar: React.FC<FolderPaneBarProps> = ({ pane, change, paneElement
       onPointerCancel={end}
       onDoubleClick={toggle}
       onKeyDown={onKey}
-    >
-      <button
-        type="button"
-        aria-label={action}
-        aria-expanded={pane.open}
-        title={action}
-        // The handle is a press, not the start of a drag.
-        onPointerDown={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-        onClick={toggle}
-        className={'absolute left-1/2 top-1/2 flex h-10 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 '
-          + (pane.open && !dragging ? 'opacity-60' : 'opacity-100')}
-      >
-        <Chevron aria-hidden className="h-3 w-3" />
-      </button>
-    </div>
+    />
   );
 };
 
