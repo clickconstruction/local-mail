@@ -57,6 +57,7 @@ pub mod sync_backoff;
 pub mod sync_binary;
 pub mod todo_mirror;
 pub mod token_refresh_worker;
+pub mod vault;
 
 // Define or import error types if they exist
 #[derive(Error, Debug)]
@@ -318,6 +319,10 @@ pub async fn init(
         }
     };
 
+    // Sign-in registrations that arrived by account sync fill in what this computer
+    // was started without, before the sign-in services read their settings.
+    vault::registrations::fill_env_from_saved(&cache_service).await;
+
     // Initialize OAuth Service
     let oauth_config = OAuthConfig::from_env();
     let oauth_service = Arc::new(OAuthService::new(oauth_config));
@@ -374,6 +379,9 @@ pub async fn init(
     }
 
     info!("Dashboard services initialized.");
+
+    // Keep this computer's accounts in step with the owner's others, when turned on.
+    vault::worker::start(cache_service.clone(), account_service.clone());
 
     Data::new(DashboardState {
         client_manager,

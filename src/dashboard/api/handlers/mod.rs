@@ -35,6 +35,7 @@ mod sampler;
 mod subscriptions;
 mod sync;
 mod todo_mirror;
+mod vault;
 
 pub use ai_models::*;
 pub use chat_stream::*;
@@ -50,6 +51,7 @@ pub use sampler::*;
 pub use subscriptions::*;
 pub use sync::*;
 pub use todo_mirror::*;
+pub use vault::*;
 
 mod tool_schemas;
 mod tools;

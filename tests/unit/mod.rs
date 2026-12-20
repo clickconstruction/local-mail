@@ -80,4 +80,7 @@ pub mod triage_spam_tag_tests;
 pub mod triage_store_tests;
 pub mod triage_subject_rules_tests;
 pub mod untrusted_tests;
+pub mod vault_merge_tests; // Account sync: recovery key, sealed bundle, merge rules
+pub mod vault_stand_in;
+pub mod vault_sync_tests; // Account sync end to end through a stand-in Todo Tooling
 pub mod wire_flag_tests; // Ready only while the cache database answers // One composer for sends and drafts: From name, Message-ID, reply headers

@@ -19,6 +19,7 @@ mod connection;
 mod db_sync;
 mod records;
 mod removal;
+mod vault_records;
 
 pub use db_sync::*;
 

@@ -32,6 +32,7 @@ mod search;
 mod search_index;
 mod stored_mail;
 mod sync_state;
+pub mod vault_state;
 
 pub use email_record::{uids_missing_attachment_details, EmailRecord};
 pub use stored_mail::StoredEmailCounts;

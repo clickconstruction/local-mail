@@ -142,6 +142,26 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::delete().to(handlers::forget_remembered_folder),
         )
         // The other apps this one talks to
+        // Account sync: the encrypted vault of mail accounts
+        .route("/vault", web::get().to(handlers::get_vault))
+        .route("/vault/key", web::post().to(handlers::show_recovery_key))
+        .route("/vault/key", web::put().to(handlers::enter_recovery_key))
+        .route("/vault/export", web::get().to(handlers::export_vault))
+        .route("/vault/import", web::post().to(handlers::import_vault))
+        .route(
+            "/vault/sign-in",
+            web::post().to(handlers::sign_in_to_todo_tooling),
+        )
+        .route("/vault/enabled", web::put().to(handlers::switch_vault))
+        .route("/vault/sync", web::post().to(handlers::sync_vault))
+        .route(
+            "/vault/forget",
+            web::post().to(handlers::forget_vault_account),
+        )
+        .route(
+            "/vault/remote",
+            web::delete().to(handlers::delete_remote_vault),
+        )
         .route("/connections", web::get().to(handlers::get_connections))
         .route("/connections/{app}", web::put().to(handlers::connect_app))
         .route(
