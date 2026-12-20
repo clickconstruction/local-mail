@@ -7,6 +7,7 @@
 
 import { NativeTools } from '../NativeTools';
 import React from 'react';
+import AccountSyncPanel from '../vault/AccountSyncPanel';
 import AppConnectionCard from './AppConnectionCard';
 import { useConnections } from './useConnections';
 
@@ -21,6 +22,7 @@ const ConnectScreen: React.FC = () => {
       <NativeTools action="setupClaude" />
       {isError && <p className="text-sm text-destructive">The connections could not be read.</p>}
       {connections?.map((connection) => <AppConnectionCard key={connection.app} connection={connection} />)}
+      <AccountSyncPanel />
     </div>
   );
 };
