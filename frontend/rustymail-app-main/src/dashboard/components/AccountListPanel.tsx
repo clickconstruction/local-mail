@@ -41,6 +41,8 @@ interface AccountListPanelProps {
   sharingState?: SharingState;
   onConnect?: (offer: Offer) => void;
   toolbarHasAddAccount?: boolean;
+  /** Opens account sync, for someone whose accounts are already set up on another computer. */
+  onBringFromAnotherComputer?: () => void;
   onAddAccount: () => void;
   onEditAccount: (account: Account) => void;
   onAccountSwitch?: (account: Account) => void;
@@ -49,6 +51,7 @@ interface AccountListPanelProps {
 export function AccountListPanel({
   sharingState, onConnect,
   toolbarHasAddAccount = false,
+  onBringFromAnotherComputer,
   onAddAccount,
   onEditAccount,
   onAccountSwitch,
@@ -146,6 +149,14 @@ export function AccountListPanel({
               <Mail className="h-7 w-7 text-muted-foreground" />
               <p className="font-medium">Email Accounts</p>
               <p className="text-sm text-muted-foreground">Add an account to read and search mail on this Mac.</p>
+              {onBringFromAnotherComputer && (
+                <p className="text-sm text-muted-foreground" data-testid="accounts-bring-over">
+                  Already set up on another computer?{' '}
+                  <Button variant="link" className="h-auto p-0" onClick={onBringFromAnotherComputer}>
+                    Bring your accounts over
+                  </Button>
+                </p>
+              )}
             </div>
           ) : accounts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-center">
