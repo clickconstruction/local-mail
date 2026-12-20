@@ -14,11 +14,15 @@ import type { AppConnection } from './connectionTypes';
 
 const FIELD = 'mt-1 w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm';
 
-const ConnectForm: React.FC<{ connection: AppConnection; onDone: () => void; onCancel?: () => void }> = ({
-  connection,
-  onDone,
-  onCancel,
-}) => {
+interface Props {
+  connection: AppConnection;
+  onDone: () => void;
+  onCancel?: () => void;
+  // Goes back to signing in, for an app that can be connected that way.
+  onSignIn?: () => void;
+}
+
+const ConnectForm: React.FC<Props> = ({ connection, onDone, onCancel, onSignIn }) => {
   const [url, setUrl] = useState(connection.url);
   const [token, setToken] = useState('');
   const connect = useConnect();
@@ -26,7 +30,10 @@ const ConnectForm: React.FC<{ connection: AppConnection; onDone: () => void; onC
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (problem) return;
-    connect.mutate({ app: connection.app, url, token }, { onSuccess: () => { setToken(''); onDone(); } });
+    connect.mutate(
+      { app: connection.app, url, token, turnOn: !connection.enabled },
+      { onSuccess: () => { setToken(''); onDone(); } }
+    );
   };
   return (
     <form onSubmit={submit} className="mt-4 space-y-3" data-testid={`connect-form-${connection.app}`}>
@@ -47,7 +54,8 @@ const ConnectForm: React.FC<{ connection: AppConnection; onDone: () => void; onC
       </label>
       {url.trim() && url.trim() !== connection.url && (
         <p className="break-words text-sm" role="status">
-          If you connect, the entry details listed above will sync to <strong>{url.trim()}</strong>.
+          If you connect, the entry details listed under &quot;What is sent&quot; will sync to{' '}
+          <strong>{url.trim()}</strong>.
         </p>
       )}
       <p className="text-xs text-muted-foreground">
@@ -55,13 +63,18 @@ const ConnectForm: React.FC<{ connection: AppConnection; onDone: () => void; onC
         shown again.
       </p>
       {connect.isError && <p className="text-sm text-destructive" role="alert">{connect.error.message}</p>}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={problem !== null || connect.isPending}>
           {connect.isPending ? 'Trying…' : 'Connect'}
         </Button>
         {onCancel && (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
             Cancel
+          </Button>
+        )}
+        {onSignIn && (
+          <Button type="button" size="sm" variant="link" className="px-1" onClick={onSignIn}>
+            Sign in instead
           </Button>
         )}
         {token && problem && <span className="text-xs text-muted-foreground">{problem}</span>}

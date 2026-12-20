@@ -5,15 +5,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canDisconnect, canSwitch, connectProblem, connectionStanding } from './connectionLogic.ts';
+import { canDisconnect, canSwitch, connectProblem, connectionStanding, showsSwitch } from './connectionLogic.ts';
 import type { AppConnection } from './connectionTypes.ts';
 
 const connection = (changes: Partial<AppConnection>): AppConnection => ({
   app: 'todo_tooling',
   name: 'Todo Tooling',
+  summary: '',
   what_it_does: '',
+  signs_in: true,
   enabled: true,
   connected: true,
+  paused: false,
   set_in: 'dashboard',
   url: 'https://mcp.todotooling.com/mcp',
   connected_at: '2026-12-09T10:00:00Z',
@@ -50,15 +53,25 @@ test('only a connection made on the screen is removed there', () => {
   assert.equal(canDisconnect(connection({ connected: false, set_in: null })), false);
 });
 
-test('an app that is turned off says so, whatever connection it kept', () => {
-  assert.deepEqual(connectionStanding(connection({ enabled: false, connected: false, set_in: null })), {
-    label: 'Off',
-    tone: 'off',
-  });
-  assert.deepEqual(connectionStanding(connection({ enabled: true, connected: false, set_in: null })), {
-    label: 'Not connected',
-    tone: 'off',
-  });
+test('an app that was never connected says so, on or off', () => {
+  for (const enabled of [false, true]) {
+    assert.deepEqual(connectionStanding(connection({ enabled, connected: false, set_in: null })), {
+      label: 'Not connected',
+      tone: 'off',
+    });
+  }
+});
+
+test('a connection that is kept but turned off is paused', () => {
+  const paused = connection({ enabled: false, connected: false, paused: true, set_in: null });
+  assert.deepEqual(connectionStanding(paused), { label: 'Paused', tone: 'off' });
+});
+
+test('the switch shows only once there is a connection to switch', () => {
+  assert.equal(showsSwitch(connection({})), true);
+  assert.equal(showsSwitch(connection({ enabled: false, connected: false, paused: true, set_in: null })), true);
+  assert.equal(showsSwitch(connection({ enabled: false, connected: false, set_in: null })), false);
+  assert.equal(showsSwitch(connection({ enabled: true, connected: false, set_in: null })), false);
 });
 
 test('an app is switched here unless the server settings name it', () => {

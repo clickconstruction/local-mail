@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import { FOLLOW_UPS_QUERY_KEY } from '../process/useProcessQueue';
-import type { AppConnection, ConnectInput } from './connectionTypes';
+import type { AppConnection, ConnectInput, SignInInput } from './connectionTypes';
 
 export const CONNECTIONS_QUERY_KEY = 'connections';
 const CONNECTIONS_URL = `${API_BASE_URL}/dashboard/connections`;
@@ -47,12 +47,40 @@ function useShowConnection() {
   };
 }
 
+// Turns the app on, as connecting it needs. Connecting is the owner's decision
+// to use the app, so it does not ask for the switch first.
+function turnOn(app: string): Promise<AppConnection> {
+  return ask(`/${app}/enabled`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ enabled: true }) }, 'The app could not be switched');
+}
+
+// Reads the connections again after a connect that failed part way, so the
+// screen shows what the server kept.
+function useReadAgain() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [CONNECTIONS_QUERY_KEY] });
+}
+
 /** Connects with an address and token. The server tries them before keeping them. */
 export function useConnect() {
   return useMutation<AppConnection, Error, ConnectInput>({
-    mutationFn: ({ app, url, token }) =>
-      ask(`/${app}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ url, token }) }, 'The app could not be connected'),
+    mutationFn: async ({ app, url, token, turnOn: isOff }) => {
+      if (isOff) await turnOn(app);
+      return ask(`/${app}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ url, token }) }, 'The app could not be connected');
+    },
     onSuccess: useShowConnection(),
+    onError: useReadAgain(),
+  });
+}
+
+/** Connects by signing in to the app once: the server fetches this computer a token of its own. */
+export function useSignInConnect() {
+  return useMutation<AppConnection, Error, SignInInput>({
+    mutationFn: async ({ app, email, password, turnOn: isOff }) => {
+      if (isOff) await turnOn(app);
+      return ask(`/${app}/sign-in`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ email, password }) }, 'The app could not be connected');
+    },
+    onSuccess: useShowConnection(),
+    onError: useReadAgain(),
   });
 }
 

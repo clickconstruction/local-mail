@@ -34,6 +34,9 @@ pub struct Seen {
     pub drop_session_once: bool,
     /// A tool this endpoint does not have, as another kind of server would not.
     pub without_tool: Option<&'static str>,
+    /// Also take any token of the form Todo Tooling makes, as it does once the
+    /// token has been made there by signing in.
+    pub accepts_made_tokens: bool,
 }
 
 async fn stand_in(
@@ -48,11 +51,13 @@ async fn stand_in(
             .and_then(|v| v.to_str().ok())
             .map(str::to_string)
     };
-    if header("Authorization").as_deref() != Some(&format!("Bearer {TOKEN}")) {
+    let bearer = header("Authorization").unwrap_or_default();
+    let mut seen = seen.lock().unwrap();
+    let is_made_token = seen.accepts_made_tokens && bearer.starts_with("Bearer tt_");
+    if bearer != format!("Bearer {TOKEN}") && !is_made_token {
         return HttpResponse::Unauthorized().finish();
     }
     let method = body["method"].as_str().unwrap_or_default().to_string();
-    let mut seen = seen.lock().unwrap();
     seen.requests.push((
         method.clone(),
         body["params"].clone(),

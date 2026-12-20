@@ -18,6 +18,9 @@ use super::http_board::{is_safe_address, TodoToolingBoard, URL_VAR};
 use crate::dashboard::services::cache::app_connections::StoredConnection;
 use crate::dashboard::services::cache::{CacheError, CacheService};
 use crate::dashboard::services::encryption::CredentialEncryption;
+use crate::dashboard::services::vault::remote::TodoToolingApi;
+use crate::dashboard::services::vault::sign_in::{self, TASKS_TOKEN};
+use crate::dashboard::services::vault::VaultError;
 use chrono::{DateTime, Utc};
 use log::warn;
 use serde::Serialize;
@@ -27,6 +30,12 @@ pub const TODO_TOOLING_APP: &str = "todo_tooling";
 const TODO_TOOLING_NAME: &str = "Todo Tooling";
 /// Where Todo Tooling is reached unless the owner or the settings say otherwise.
 const TODO_TOOLING_DEFAULT_URL: &str = "https://mcp.todotooling.com/mcp";
+
+/// What connecting gets the owner, said before anything else.
+const TODO_TOOLING_SUMMARY: &str = "Puts the mail you are waiting on, and the tasks you make \
+     from mail, on your Todo Tooling board as cards. Finish one in either place and it is done in \
+     both. A card carries the entry’s title (the email subject unless you change it), your notes, \
+     dates and tags. The email itself is not sent.";
 
 fn disclosure(url: &str) -> String {
     format!(
@@ -53,10 +62,18 @@ pub enum SetIn {
 pub struct ConnectionView {
     pub app: &'static str,
     pub name: &'static str,
+    /// What connecting gets the owner, in a sentence or two.
+    pub summary: &'static str,
+    /// Everything that is sent to the app, and where.
     pub what_it_does: String,
+    /// Whether the owner can connect by signing in, without a token of their own.
+    pub signs_in: bool,
     /// Whether the app is in use: turned on here, or named in the server's settings.
     pub enabled: bool,
     pub connected: bool,
+    /// Whether a connection made on the Connect screen is kept but turned off:
+    /// turning the app back on resumes it without connecting again.
+    pub paused: bool,
     pub set_in: Option<SetIn>,
     /// Where the app is reached, or would be if it were connected now.
     pub url: String,
@@ -71,6 +88,8 @@ pub enum ConnectError {
     Invalid(String),
     #[error("{0}")]
     Refused(#[from] BoardError),
+    #[error("{0}")]
+    SignIn(#[from] VaultError),
     #[error("{0}")]
     Cache(#[from] CacheError),
 }
@@ -129,9 +148,12 @@ pub async fn view(cache: &CacheService) -> Result<ConnectionView, CacheError> {
     Ok(ConnectionView {
         app: TODO_TOOLING_APP,
         name: TODO_TOOLING_NAME,
+        summary: TODO_TOOLING_SUMMARY,
         what_it_does: disclosure(&url),
+        signs_in: true,
         enabled: turned_on || from_settings,
         connected: kept.is_some() || from_settings,
+        paused: saved.is_some() && !turned_on && !from_settings,
         set_in: match kept {
             Some(_) => Some(SetIn::Dashboard),
             None => from_settings.then_some(SetIn::Settings),
@@ -182,6 +204,39 @@ pub async fn connect(
         cache.turn_app(TODO_TOOLING_APP, true).await?;
     }
     Ok(())
+}
+
+/// Connects by signing in to Todo Tooling: makes this computer a token of its
+/// own there and connects with it, so the owner never handles a token. The
+/// password is passed on and not kept, and the session is ended either way. A
+/// token that turns out not to work is taken back out of Todo Tooling.
+pub async fn connect_by_signing_in(
+    cache: &CacheService,
+    encryption: &CredentialEncryption,
+    api: &TodoToolingApi,
+    email: &str,
+    password: &str,
+    computer: &str,
+) -> Result<(), ConnectError> {
+    // The same rule as `connect`, checked before the password goes anywhere.
+    if !cache.app_is_on(TODO_TOOLING_APP).await? && TodoToolingBoard::from_env().is_none() {
+        return Err(ConnectError::Invalid(
+            "Turn Todo Tooling on before connecting it.".to_string(),
+        ));
+    }
+    let session = sign_in::sign_in(api, email, password).await?;
+    let outcome = match session.make_token(&TASKS_TOKEN, computer).await {
+        Ok(token) => {
+            let connected = connect(cache, encryption, &default_url(), &token).await;
+            if connected.is_err() && !session.remove_token(&token).await {
+                warn!("A Todo Tooling token that did not work could not be taken back.");
+            }
+            connected
+        }
+        Err(refusal) => Err(refusal.into()),
+    };
+    session.sign_out().await;
+    outcome
 }
 
 /// Tries the connection as it is now and notes how that went, for the Connect
