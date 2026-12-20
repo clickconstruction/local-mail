@@ -42,6 +42,8 @@ pub struct Vault {
 pub struct Kept {
     /// Token hash → the user it belongs to. Only hashes ever arrive.
     pub tokens: HashMap<String, String>,
+    /// Token hash → what kind of token it is. Only "vault" opens the vault.
+    pub scopes: HashMap<String, String>,
     pub token_names: Vec<String>,
     pub vault: Vault,
     pub open_sessions: Vec<String>,
@@ -100,6 +102,9 @@ async fn make_token(request: HttpRequest, body: web::Json<Value>, kept: Shared) 
         return HttpResponse::Unauthorized().finish();
     }
     let hash = body["token_hash"].as_str().unwrap_or_default().to_string();
+    // As the real table does: a token made without a kind is a full-access one.
+    let scope = body["scope"].as_str().unwrap_or("full").to_string();
+    kept.scopes.insert(hash.clone(), scope);
     kept.tokens.insert(hash, USER.to_string());
     kept.token_names
         .push(body["name"].as_str().unwrap_or_default().to_string());
@@ -119,7 +124,8 @@ async fn vault_function(
     }
     let token = body["p_token"].as_str().unwrap_or_default();
     let hash = hex::encode(Sha256::digest(token.as_bytes()));
-    if !kept.tokens.contains_key(&hash) {
+    let is_vault_token = kept.scopes.get(&hash).is_some_and(|scope| scope == "vault");
+    if !kept.tokens.contains_key(&hash) || !is_vault_token {
         return HttpResponse::Ok().json(json!({"ok": false, "why": "token"}));
     }
     let conflict = |revision: i64| json!({"ok": false, "why": "conflict", "revision": revision});
@@ -154,6 +160,11 @@ async fn vault_function(
             let deleted = kept.vault.ciphertext.take().is_some();
             kept.vault.revision += i64::from(deleted);
             json!({"ok": true, "deleted": deleted, "revision": kept.vault.revision})
+        }
+        "mail_vault_sign_out" => {
+            kept.tokens.remove(&hash);
+            kept.scopes.remove(&hash);
+            json!({"ok": true})
         }
         _ => return HttpResponse::NotFound().finish(),
     };

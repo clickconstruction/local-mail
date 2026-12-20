@@ -7,6 +7,9 @@
 //! computer its own token. The password is sent to Todo Tooling and nowhere
 //! else; it is not kept, and the signed-in session is ended straight away. The
 //! token is what this computer uses from then on, and can be revoked there.
+//!
+//! The token is of the kind that reaches the encrypted vault and nothing else:
+//! it can not read or change the person's tasks.
 
 use super::remote::{unreachable, TodoToolingApi};
 use super::VaultError;
@@ -25,7 +28,9 @@ const TOKEN_PREFIX: &str = "tt_";
 const TOKEN_BYTES: usize = 32;
 /// The last characters of a token, shown in Todo Tooling to tell tokens apart.
 const HINT_LENGTH: usize = 4;
-const TOKEN_NAME_PREFIX: &str = "Local Mail on ";
+const TOKEN_NAME_PREFIX: &str = "Local Mail account sync on ";
+/// The kind of token that reaches the vault and nothing else.
+const VAULT_SCOPE: &str = "vault";
 
 fn new_token() -> String {
     let mut bytes = [0u8; TOKEN_BYTES];
@@ -67,6 +72,7 @@ pub async fn make_token(
             "name": format!("{TOKEN_NAME_PREFIX}{computer}"),
             "token_hash": hex::encode(Sha256::digest(token.as_bytes())),
             "token_hint": hint,
+            "scope": VAULT_SCOPE,
         }))
         .send()
         .await;

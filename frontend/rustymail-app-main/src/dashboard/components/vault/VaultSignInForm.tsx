@@ -47,8 +47,8 @@ const VaultSignInForm: React.FC = () => {
         />
       </label>
       <p className="text-xs text-muted-foreground">
-        The password goes to Todo Tooling only and is not kept. A token pasted in the Todo Tooling section above works
-        too.
+        The password goes to Todo Tooling only and is not kept. This computer gets a token that reaches your locked
+        accounts and nothing else in Todo Tooling.
       </p>
       {error && <p className="text-destructive" role="alert">{error.message}</p>}
       <div className="flex items-center gap-2">

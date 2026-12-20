@@ -12,10 +12,11 @@ use super::vault_stand_in::{
 use rustymail::dashboard::services::vault::bundle::Bundle;
 use rustymail::dashboard::services::vault::key;
 use rustymail::dashboard::services::vault::registrations;
-use rustymail::dashboard::services::vault::remote::VaultRemote;
+use rustymail::dashboard::services::vault::remote::{self, VaultRemote};
 use rustymail::dashboard::services::vault::sign_in::make_token;
 use rustymail::dashboard::services::vault::VaultError;
 use serial_test::serial;
+use sha2::{Digest, Sha256};
 
 const PERSONAL: &str = "dana@example.test";
 const WORK: &str = "dana@work.example.test";
@@ -57,7 +58,12 @@ async fn signing_in_makes_this_computer_a_token_and_keeps_no_session() {
     {
         let kept = kept.lock().unwrap();
         assert!(token.starts_with("tt_") && token.len() > 40);
-        assert_eq!(kept.token_names, vec!["Local Mail on the study Mac"]);
+        assert_eq!(
+            kept.token_names,
+            vec!["Local Mail account sync on the study Mac"]
+        );
+        // The token reaches the vault and nothing else in Todo Tooling.
+        assert!(kept.scopes.values().all(|scope| scope == "vault"));
         assert!(
             kept.open_sessions.is_empty(),
             "the session is ended at once"
@@ -385,5 +391,99 @@ async fn a_sign_in_registration_travels_and_fills_in_where_there_is_none() {
     assert!(stored.starts_with("ENC:v1:") && !stored.contains("desktop-client-secret"));
     assert!(second.desk().status(true).await.unwrap().restart_needed);
     VARS.iter().for_each(|name| std::env::remove_var(name));
+    server.stop(true).await;
+}
+
+#[actix_web::test]
+#[serial]
+async fn a_token_that_can_change_tasks_does_not_open_the_vault() {
+    let (url, kept, server) = with_todo_tooling().await;
+    let (_first, _, _) = first_computer(&url).await;
+    // A full-access token of the same person, as another tool would hold.
+    let full_access = "tt_a-full-access-token-given-to-another-tool";
+    {
+        let mut kept = kept.lock().unwrap();
+        let hash = hex::encode(Sha256::digest(full_access.as_bytes()));
+        kept.scopes.insert(hash.clone(), "full".to_string());
+        kept.tokens.insert(hash, "the same person".to_string());
+    }
+    let other_tool = vault(&url, full_access);
+
+    assert!(matches!(
+        other_tool.get().await,
+        Err(VaultError::Refused(_))
+    ));
+    assert!(matches!(
+        other_tool
+            .put(1, "ENC:v1:overwritten", "another tool")
+            .await,
+        Err(VaultError::Refused(_))
+    ));
+    assert!(matches!(
+        other_tool.delete().await,
+        Err(VaultError::Refused(_))
+    ));
+    {
+        let kept = kept.lock().unwrap();
+        assert_eq!(kept.vault.revision, 1, "the vault is as it was");
+        assert!(kept.vault.ciphertext.is_some());
+    }
+    server.stop(true).await;
+}
+
+#[actix_web::test]
+#[serial]
+async fn the_vault_token_is_kept_encrypted_and_apart_from_the_task_card_token() {
+    let (url, _kept, server) = with_todo_tooling().await;
+    let computer = Computer::new("c3").await;
+    let encryption = computer.desk().encryption;
+    // A Todo Tooling connection for task cards is not a sign-in to account sync.
+    computer
+        .cache
+        .save_connection(
+            "todo_tooling",
+            "https://mcp.example.test/mcp",
+            "ENC:v1:cards",
+        )
+        .await
+        .unwrap();
+    assert!(remote::kept_token(&computer.cache, &encryption)
+        .await
+        .is_none());
+
+    let token = signed_in(&url, "the study Mac").await;
+    remote::keep_token(&computer.cache, &encryption, &token)
+        .await
+        .unwrap();
+
+    let stored = computer.cache.vault_state().await.unwrap().token.unwrap();
+    assert!(stored.starts_with("ENC:v1:") && !stored.contains(&token));
+    assert_eq!(
+        remote::kept_token(&computer.cache, &encryption).await,
+        Some(token)
+    );
+    let cards = computer.cache.connection("todo_tooling").await.unwrap();
+    assert_eq!(cards.unwrap().token, "ENC:v1:cards", "left as it was");
+    server.stop(true).await;
+}
+
+#[actix_web::test]
+#[serial]
+async fn signing_out_hands_the_token_back_and_leaves_the_vault() {
+    let (url, kept, server) = with_todo_tooling().await;
+    let (_first, token, _) = first_computer(&url).await;
+    let second_token = signed_in(&url, "second").await;
+
+    vault(&url, &token).sign_out().await.unwrap();
+
+    assert!(matches!(
+        vault(&url, &token).get().await,
+        Err(VaultError::Refused(_))
+    ));
+    // Handing back a token Todo Tooling no longer knows is refused in words.
+    assert!(vault(&url, &token).sign_out().await.is_err());
+    let still_there = vault(&url, &second_token).get().await.unwrap();
+    assert!(still_there.ciphertext.is_some() && still_there.revision == 1);
+    assert_eq!(kept.lock().unwrap().tokens.len(), 1);
     server.stop(true).await;
 }

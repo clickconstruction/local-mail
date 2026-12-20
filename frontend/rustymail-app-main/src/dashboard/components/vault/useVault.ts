@@ -6,15 +6,14 @@
 // How account sync stands, and the changes that carry no secret. The sign-in
 // and the recovery key go through useVaultSecrets instead.
 
-import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useConnections } from '../connections/useConnections';
 import {
   deleteRemoteVault,
   exportAccounts,
   forgetAccount,
   importAccounts,
   readVaultStatus,
+  signOutOfTodoTooling,
   switchVault,
   syncVault,
 } from './vaultApi';
@@ -34,22 +33,8 @@ export function useRereadVaultStatus() {
   return () => queryClient.invalidateQueries({ queryKey: [VAULT_QUERY_KEY] });
 }
 
-// A token pasted on the Connect section signs this computer in too, so the
-// standing is read again whenever a connection is made or removed there.
-function useRereadWhenConnectionsChange() {
-  const { data: connections } = useConnections();
-  const reread = useRereadVaultStatus();
-  const connected = connections?.map((connection) => `${connection.app}:${connection.connected}`).join();
-  const seen = useRef(connected);
-  useEffect(() => {
-    if (seen.current !== undefined && seen.current !== connected) void reread();
-    seen.current = connected;
-  });
-}
-
 /** How account sync stands on this computer. */
 export function useVaultStatus() {
-  useRereadWhenConnectionsChange();
   return useQuery<VaultStatus>({
     queryKey: [VAULT_QUERY_KEY],
     queryFn: readVaultStatus,
@@ -98,6 +83,14 @@ export function useForgetAccount() {
   return useMutation<SyncReport, Error, string>({
     mutationFn: forgetAccount,
     onSettled: useRereadVaultStatus(),
+  });
+}
+
+/** Signs this computer out of account sync. Accounts and the vault stay. */
+export function useSignOut() {
+  return useMutation<VaultStatus, Error, void>({
+    mutationFn: signOutOfTodoTooling,
+    onSuccess: useShowVaultStatus(),
   });
 }
 
