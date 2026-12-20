@@ -3,11 +3,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! What account sync keeps on this computer (see migration 027).
+//! What account sync keeps on this computer (see migrations 027 and 028).
 
 use super::*;
 
-const READ_STATE: &str = "SELECT vault_key, is_on, revision, known_accounts, registrations, \
+const READ_STATE: &str =
+    "SELECT vault_key, token, is_on, revision, known_accounts, registrations, \
      synced_at, last_error FROM vault_state WHERE id = 1";
 /// Every write makes the one row if it is not there yet.
 const MAKE_ROW: &str = "INSERT OR IGNORE INTO vault_state (id) VALUES (1)";
@@ -16,6 +17,8 @@ const MAKE_ROW: &str = "INSERT OR IGNORE INTO vault_state (id) VALUES (1)";
 pub struct StoredVaultState {
     /// As stored: encrypted when the server has an encryption key.
     pub vault_key: Option<String>,
+    /// This computer's vault token, as stored: encrypted the same way.
+    pub token: Option<String>,
     pub is_on: bool,
     pub revision: i64,
     pub known_accounts: String,
@@ -36,6 +39,7 @@ impl CacheService {
         Ok(
             row.map_or_else(StoredVaultState::default, |row| StoredVaultState {
                 vault_key: row.get("vault_key"),
+                token: row.get("token"),
                 is_on: row.get("is_on"),
                 revision: row.get("revision"),
                 known_accounts: row.get("known_accounts"),
@@ -52,6 +56,17 @@ impl CacheService {
         sqlx::query(MAKE_ROW).execute(pool).await?;
         sqlx::query("UPDATE vault_state SET vault_key = ? WHERE id = 1")
             .bind(stored_key)
+            .execute(pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Keeps this computer's vault token, or forgets it when given none.
+    pub async fn save_vault_token(&self, stored_token: Option<&str>) -> Result<(), CacheError> {
+        let pool = self.vault_pool()?;
+        sqlx::query(MAKE_ROW).execute(pool).await?;
+        sqlx::query("UPDATE vault_state SET token = ? WHERE id = 1")
+            .bind(stored_token)
             .execute(pool)
             .await?;
         Ok(())

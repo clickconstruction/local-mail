@@ -38,7 +38,7 @@ pub enum VaultError {
         "These accounts were saved by a newer Local Mail. Update Local Mail on this computer."
     )]
     NewerFormat,
-    #[error("Sign in to Todo Tooling first, or add a token on the Connect screen.")]
+    #[error("Sign in to Todo Tooling under Account sync first.")]
     NotConnected,
     #[error("Todo Tooling refused: {0}")]
     Refused(String),

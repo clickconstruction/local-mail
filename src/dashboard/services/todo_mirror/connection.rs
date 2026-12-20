@@ -75,7 +75,7 @@ pub enum ConnectError {
     Cache(#[from] CacheError),
 }
 
-pub fn default_url() -> String {
+fn default_url() -> String {
     std::env::var(URL_VAR)
         .ok()
         .map(|url| url.trim().to_string())

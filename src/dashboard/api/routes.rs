@@ -152,6 +152,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/vault/sign-in",
             web::post().to(handlers::sign_in_to_todo_tooling),
         )
+        .route(
+            "/vault/sign-in",
+            web::delete().to(handlers::sign_out_of_todo_tooling),
+        )
         .route("/vault/enabled", web::put().to(handlers::switch_vault))
         .route("/vault/sync", web::post().to(handlers::sync_vault))
         .route(

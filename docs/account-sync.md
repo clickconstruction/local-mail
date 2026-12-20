@@ -16,7 +16,9 @@ sign-ins included.
   and shown to its owner as the **recovery key**: 16 groups of four characters.
 - The encrypted bundle is kept in the owner's Todo Tooling account. Todo Tooling
   never gets the key, so it holds something it cannot read. Local Mail reaches it
-  with the same Todo Tooling token it uses for task cards.
+  with a token of its own kind, which opens the vault and nothing else in Todo
+  Tooling. The token that sends task cards is a different one and does not open
+  the vault.
 - Each computer still talks to the mail providers on its own. Nothing about the
   mail itself goes through Todo Tooling.
 
@@ -25,8 +27,9 @@ sign-ins included.
 On the dashboard's Connect screen, under **Account sync**:
 
 1. **Sign in to Todo Tooling.** The email and password are sent to Todo Tooling
-   once, to make this computer its own token, and are not kept. A token pasted
-   on the Connect screen works as well.
+   once, to make this computer its own vault token, and are not kept. The
+   token can not read or change tasks. Connecting Todo Tooling for task cards,
+   in the section above, is a separate choice with its own token.
 2. **On the first computer, make a recovery key** and keep it somewhere safe. It
    is the only way to open the accounts on another computer. Nobody can recover
    it, Todo Tooling included.
@@ -56,8 +59,11 @@ the recovery key it was made with.
 
 ## What to know
 
-- Whoever has the recovery key and a token for the Todo Tooling account can read
-  the accounts. Revoke a lost computer's token in Todo Tooling, under Settings.
+- Whoever has the recovery key and a vault token for the Todo Tooling account
+  can read the accounts. Revoke a lost computer's token in Todo Tooling, under
+  Settings, where it is listed as "Local Mail account sync on" that computer.
+- **Sign out of account sync**, under More, hands this computer's token back and
+  turns sync off here. Accounts stay, and the other computers carry on.
 - Removing an account does not sign it out at Google or Microsoft. To cut off a
   lost computer, also remove Local Mail's access in the Google or Microsoft
   account's security settings, then sign in again on the computers you keep.
@@ -72,10 +78,11 @@ the recovery key it was made with.
 - Server: `src/dashboard/services/vault/` (`key`, `bundle`, `merge`, `remote`,
   `sign_in`, `sync`, `worker`, `registrations`), routes under
   `/api/dashboard/vault` in `src/dashboard/api/handlers/vault.rs`, state in the
-  `vault_state` table (migration 027).
+  `vault_state` table (migrations 027 and 028).
 - Todo Tooling: the `mail_vaults` table and the functions `mail_vault_get`,
-  `mail_vault_put` and `mail_vault_delete`, called over its REST API with the
-  public key and the token as an argument.
+  `mail_vault_put`, `mail_vault_delete` and `mail_vault_sign_out`, called over
+  its REST API with the public key and the token as an argument. They take only
+  a token with scope `vault`.
 - Settings: `TODO_TOOLING_API_URL`, `TODO_TOOLING_API_KEY`, `VAULT_SYNC_MINUTES`,
   `VAULT_COMPUTER_NAME` (see `.env.example`).
 - Tests: `tests/unit/vault_merge_tests.rs` and `tests/unit/vault_sync_tests.rs`,

@@ -36,6 +36,10 @@ export const readVaultStatus = () => ask<VaultStatus>('', {}, 'Account sync coul
 export const signInToTodoTooling = (input: SignInInput) =>
   ask<VaultStatus>('/sign-in', sending('POST', input), 'The sign-in could not be tried');
 
+/** Hands this computer's token back to Todo Tooling and forgets it here. */
+export const signOutOfTodoTooling = () =>
+  ask<VaultStatus>('/sign-in', { method: 'DELETE' }, 'This computer could not be signed out');
+
 /** This computer's recovery key; a new one is made if it has none. */
 export const showRecoveryKey = async (): Promise<string> => {
   const answer = await ask<{ recovery_key: string }>('/key', { method: 'POST' }, 'The recovery key could not be shown');

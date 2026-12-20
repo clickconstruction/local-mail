@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import DeleteVaultButton from './DeleteVaultButton';
 import ForgetAccountForm from './ForgetAccountForm';
 import ImportAccountsButton from './ImportAccountsButton';
+import SignOutButton from './SignOutButton';
 import { telling, useExportAccounts, useSyncVault } from './useVault';
 import type { ReportHandler } from './vaultTypes';
 
@@ -55,6 +56,7 @@ const MoreVaultActions: React.FC<MoreVaultActionsProps> = ({ isSignedIn, onShowK
         )}
         {problem && <p className="text-destructive" role="alert">{problem.message}</p>}
         {isSignedIn && <ForgetAccountForm onReport={onReport} />}
+        {isSignedIn && <SignOutButton />}
         {isSignedIn && <DeleteVaultButton />}
       </div>
     </details>

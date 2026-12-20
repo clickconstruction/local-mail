@@ -9,7 +9,6 @@
 //! recovery key is the one secret shown, to the person it belongs to.
 
 use super::*;
-use crate::dashboard::services::todo_mirror::connection::{default_url, TODO_TOOLING_APP};
 use crate::dashboard::services::vault::remote::{self, TodoToolingApi, TodoToolingVault};
 use crate::dashboard::services::vault::sync::{computer_name, Desk};
 use crate::dashboard::services::vault::{sign_in, VaultError};
@@ -129,12 +128,28 @@ pub async fn sign_in_to_todo_tooling(
     let desk = desk(&state);
     let api = TodoToolingApi::from_env()?;
     let token = sign_in::make_token(&api, &body.email, &body.password, &computer_name()).await?;
-    let stored = desk
-        .encryption
-        .encrypt_if_needed(&token)
+    remote::keep_token(desk.cache, &desk.encryption, &token).await?;
+    status_view(&desk).await
+}
+
+/// DELETE /vault/sign-in — signs this computer out of account sync. Its token
+/// is handed back to Todo Tooling if that can be reached, and forgotten here
+/// either way; syncing on its own is turned off. Accounts and the vault stay.
+pub async fn sign_out_of_todo_tooling(
+    state: Data<DashboardState>,
+) -> Result<impl Responder, ApiError> {
+    let desk = desk(&state);
+    if let Some(vault) = vault_if_connected(&desk).await? {
+        if let Err(error) = vault.sign_out().await {
+            log::warn!("Account sync: the token could not be handed back: {error}");
+        }
+    }
+    desk.cache
+        .save_vault_token(None)
+        .await
         .map_err(VaultError::from)?;
     desk.cache
-        .save_connection(TODO_TOOLING_APP, &default_url(), &stored)
+        .turn_vault(false)
         .await
         .map_err(VaultError::from)?;
     status_view(&desk).await

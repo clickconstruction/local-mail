@@ -11,7 +11,6 @@
 use super::VaultError;
 use crate::dashboard::services::cache::CacheService;
 use crate::dashboard::services::encryption::CredentialEncryption;
-use crate::dashboard::services::todo_mirror::connection::TODO_TOOLING_APP;
 use crate::dashboard::services::todo_mirror::http_board::is_safe_address;
 use async_trait::async_trait;
 use reqwest::{Method, RequestBuilder};
@@ -21,7 +20,6 @@ use std::time::Duration;
 /// Todo Tooling's database address and the public key its own web app is served with.
 const API_URL_VAR: &str = "TODO_TOOLING_API_URL";
 const API_KEY_VAR: &str = "TODO_TOOLING_API_KEY";
-const TOKEN_VAR: &str = "TODO_TOOLING_TOKEN";
 const DEFAULT_API_URL: &str = "https://cgssdelgtxlrfgozchps.supabase.co";
 const DEFAULT_API_KEY: &str = "sb_publishable_5bN5RarF89iKs2BeAHJNXQ_I9GWvrrL";
 const API_KEY_HEADER: &str = "apikey";
@@ -29,6 +27,7 @@ const FUNCTION_PATH: &str = "/rest/v1/rpc/";
 const GET_FUNCTION: &str = "mail_vault_get";
 const PUT_FUNCTION: &str = "mail_vault_put";
 const DELETE_FUNCTION: &str = "mail_vault_delete";
+const SIGN_OUT_FUNCTION: &str = "mail_vault_sign_out";
 /// What a function answers under `why` when it refuses.
 const WHY_CONFLICT: &str = "conflict";
 const WHY_TOKEN: &str = "token";
@@ -155,6 +154,15 @@ impl TodoToolingVault {
             token: token.trim().to_string(),
         }
     }
+
+    /// Hands this computer's token back, so it stops working and leaves the
+    /// list in Todo Tooling's Settings. The vault itself stays.
+    pub async fn sign_out(&self) -> Result<(), VaultError> {
+        self.api
+            .call(SIGN_OUT_FUNCTION, json!({ "p_token": self.token }))
+            .await
+            .map(|_| ())
+    }
 }
 
 #[async_trait]
@@ -197,15 +205,22 @@ impl VaultRemote for TodoToolingVault {
     }
 }
 
-/// This computer's Todo Tooling token: the one kept by the Connect screen or by
-/// signing in, else the one in the server's settings.
+/// This computer's vault token, made when the person signed in to account sync
+/// here. It reaches the vault and nothing else; the token that sends task cards
+/// is a different one and does not open the vault.
 pub async fn kept_token(cache: &CacheService, encryption: &CredentialEncryption) -> Option<String> {
-    if let Ok(Some(kept)) = cache.connection(TODO_TOOLING_APP).await {
-        return encryption.decrypt(&kept.token).ok();
-    }
-    std::env::var(TOKEN_VAR)
-        .ok()
-        .filter(|token| !token.is_empty())
+    let stored = cache.vault_state().await.ok()?.token?;
+    encryption.decrypt(&stored).ok()
+}
+
+/// Keeps the token signing in made, encrypted like account passwords.
+pub async fn keep_token(
+    cache: &CacheService,
+    encryption: &CredentialEncryption,
+    token: &str,
+) -> Result<(), VaultError> {
+    let stored = encryption.encrypt_if_needed(token)?;
+    Ok(cache.save_vault_token(Some(&stored)).await?)
 }
 
 /// The vault this computer is connected to.
