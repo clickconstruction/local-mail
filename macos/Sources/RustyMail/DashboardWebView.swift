@@ -119,6 +119,15 @@ struct DashboardWebView: NSViewRepresentable {
             return destination
         }
 
+        /// A file field in the page ("Import accounts from a file") needs a native panel.
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                     initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+            panel.canChooseDirectories = false
+            return await panel.begin() == .OK ? panel.urls : nil
+        }
+
         /// The page's own confirmations ("Delete this account?") need a native sheet.
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                      initiatedByFrame frame: WKFrameInfo) async -> Bool {

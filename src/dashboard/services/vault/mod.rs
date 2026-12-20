@@ -32,9 +32,11 @@ pub enum VaultError {
     BadRecoveryKey,
     #[error("This recovery key does not open these accounts. Check it against the one you saved.")]
     WrongKey,
-    #[error("This is not a Local Mail account bundle.")]
+    #[error("This is not a Local Mail accounts file.")]
     NotABundle,
-    #[error("This bundle was made by a newer Local Mail. Update Local Mail on this computer.")]
+    #[error(
+        "These accounts were saved by a newer Local Mail. Update Local Mail on this computer."
+    )]
     NewerFormat,
     #[error("Sign in to Todo Tooling first, or add a token on the Connect screen.")]
     NotConnected,
@@ -58,6 +60,6 @@ pub enum VaultError {
     Cache(#[from] CacheError),
     #[error("{0}")]
     Account(#[from] AccountError),
-    #[error("The bundle could not be read or written: {0}")]
+    #[error("The accounts could not be read or written: {0}")]
     Json(#[from] serde_json::Error),
 }
