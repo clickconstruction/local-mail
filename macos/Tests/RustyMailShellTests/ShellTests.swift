@@ -201,6 +201,61 @@ final class AppInfoTests: XCTestCase {
         XCTAssertEqual(AppInfo.name(bundle: named), "Some Other Name")
     }
 
+    private func bundle(with info: [String: String]) throws -> Bundle {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rustymail-\(UUID().uuidString).bundle")
+        let contents = folder.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try plist.write(to: contents.appendingPathComponent("Info.plist"))
+        return try XCTUnwrap(Bundle(url: folder))
+    }
+
+    func testTheVersionLineNamesTheVersionAndTheBuild() throws {
+        let built = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "51"])
+        XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 51")
+    }
+
+    func testABuiltAppAlsoNamesTheCommitItWasBuiltFrom() throws {
+        let built = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "840", AppInfo.commitKey: "48ec127",
+                                      AppInfo.builtAtKey: "2026-12-20T19:30Z"])
+        XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 840 · 48ec127")
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("Built from commit 48ec127."))
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("Built 2026-12-20T19:30Z."))
+    }
+
+    func testABuildWithUncommittedChangesSaysSo() throws {
+        let built = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "840", AppInfo.commitKey: "48ec127+"])
+        XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 840 · 48ec127+")
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("commit 48ec127, with changes that were not committed"))
+    }
+
+    func testACopyThatNamesNoCommitSaysSo() throws {
+        let old = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "50"])
+        XCTAssertTrue(AppInfo.versionDetail(bundle: old).contains("does not say which commit"))
+    }
+
+    func testTheVersionLineShowsWhatThereIs() throws {
+        XCTAssertEqual(AppInfo.versionLine(bundle: try bundle(with: [AppInfo.buildKey: "51"])), "build 51")
+        XCTAssertEqual(AppInfo.versionLine(bundle: try bundle(with: [AppInfo.versionKey: "0.1.0"])), "v0.1.0")
+    }
+
+    func testOutsideABundleThereIsNoVersionLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rustymail-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertNil(AppInfo.versionLine(bundle: try XCTUnwrap(Bundle(url: folder))))
+    }
+
+    func testTheAppItselfCarriesAVersionAndABuildNumber() throws {
+        // The bottom bar shows nothing if either goes missing from the app's own Info.plist.
+        let plist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/Info.plist")
+        let info = try XCTUnwrap(NSDictionary(contentsOf: plist) as? [String: Any])
+        XCTAssertNotNil(info[AppInfo.versionKey] as? String)
+        XCTAssertNotNil(Int(try XCTUnwrap(info[AppInfo.buildKey] as? String)), "the build is a whole number")
+    }
+
     func testOutsideABundleTheNameFallsBack() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rustymail-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

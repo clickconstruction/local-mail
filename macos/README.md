@@ -112,6 +112,25 @@ If Microsoft's page refuses the permissions, add them to the registration under
 | `scripts/install-app.sh` | Replaces the copy in `/Applications` with the build and opens it |
 | `scripts/release.sh` | Zips the bundle; publishes only with `--publish owner/repo` |
 | `scripts/make-icon.swift` | Draws `Resources/AppIcon.icns` |
+| `scripts/whats-new.sh` | Lists what has landed on `main` that a copy of the app does not have |
+
+## Versions and builds
+
+The window's bottom bar ends with which copy is running, for example `v0.1.0 · build 840 · 48ec127`.
+
+- **Version** (`v0.1.0`) is `CFBundleShortVersionString` in `Resources/Info.plist`. Raise it by hand when a release is worth a new name.
+- **Build** (`840`) is never raised by hand. `scripts/build-app.sh` sets it to the number of commits the app was built from, so it goes up with every change that lands, and a build from `main` carries the commit count GitHub shows for `main`. The number in `Resources/Info.plist` is used only outside a full git checkout.
+- **Commit** (`48ec127`) is the exact code. A `+` after it means the app's files had changes that were not committed when it was built. Two branches can reach the same build number; the commit tells them apart.
+
+Hover over the label for when the copy was built. To see what a copy lacks:
+
+```bash
+git fetch
+bash macos/scripts/whats-new.sh            # the copy in /Applications against origin/main
+bash macos/scripts/whats-new.sh bc911fc    # a copy built from that commit
+```
+
+Copies from before this label (build 50 and earlier) name no commit, so name it yourself.
 
 ## Limits
 

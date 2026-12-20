@@ -104,6 +104,26 @@ for program in "${PROGRAMS[@]}"; do
     cp "$RUST_TARGET_DIR/release/$program" "$STAGED_APP/Contents/MacOS/$program"
 done
 cp Resources/Info.plist "$STAGED_APP/Contents/Info.plist"
+# Which code this copy was built from, so that two different builds never carry the same
+# label. Nobody raises the build number by hand: it is the number of commits in the history
+# the app was built from, so it goes up with every change that lands and matches the commit
+# count GitHub shows for that branch. The short commit goes in beside it, with a + when the
+# files the app is made of had changes that were not committed. The window's bottom bar
+# shows all of it (AppInfo.versionLine); scripts/whats-new.sh lists what a build lacks.
+# Outside a full git checkout the number in Resources/Info.plist is kept and no commit is named.
+if BUILT_FROM="$(git -C "$REPO_DIR" rev-parse --short=7 HEAD 2>/dev/null)" \
+    && [[ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository)" == false ]]; then
+    BUILD_NUMBER="$(git -C "$REPO_DIR" rev-list --count HEAD)"
+    if [[ -n "$(git -C "$REPO_DIR" status --porcelain -- src migrations frontend macos Cargo.toml Cargo.lock)" ]]; then
+        BUILT_FROM="$BUILT_FROM+"
+    fi
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$STAGED_APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Add :BuiltFromCommit string $BUILT_FROM" "$STAGED_APP/Contents/Info.plist"
+    printf 'Build %s from commit %s\n' "$BUILD_NUMBER" "$BUILT_FROM"
+else
+    printf 'Not a full git checkout: keeping the build number in Info.plist, and no commit is named.\n' >&2
+fi
+/usr/libexec/PlistBuddy -c "Add :BuiltAt string $(date -u +%Y-%m-%dT%H:%MZ)" "$STAGED_APP/Contents/Info.plist"
 # The Microsoft app registration this copy signs in with, if it comes with one, so that
 # nobody has to enter anything. A client ID is not a secret. It is named by
 # MICROSOFT_CLIENT_ID or the file below; without either, each person enters their own
