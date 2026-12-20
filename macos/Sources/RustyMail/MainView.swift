@@ -101,7 +101,8 @@ private struct StatusBar: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
-                    .help("The version of \(AppInfo.name()) that is running")
+                    .textSelection(.enabled)
+                    .help(AppInfo.versionDetail())
                     .accessibilityLabel("\(AppInfo.name()) \(version)")
             }
         }

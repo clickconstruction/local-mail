@@ -216,6 +216,25 @@ final class AppInfoTests: XCTestCase {
         XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 51")
     }
 
+    func testABuiltAppAlsoNamesTheCommitItWasBuiltFrom() throws {
+        let built = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "840", AppInfo.commitKey: "48ec127",
+                                      AppInfo.builtAtKey: "2026-12-20T19:30Z"])
+        XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 840 · 48ec127")
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("Built from commit 48ec127."))
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("Built 2026-12-20T19:30Z."))
+    }
+
+    func testABuildWithUncommittedChangesSaysSo() throws {
+        let built = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "840", AppInfo.commitKey: "48ec127+"])
+        XCTAssertEqual(AppInfo.versionLine(bundle: built), "v0.1.0 · build 840 · 48ec127+")
+        XCTAssertTrue(AppInfo.versionDetail(bundle: built).contains("commit 48ec127, with changes that were not committed"))
+    }
+
+    func testACopyThatNamesNoCommitSaysSo() throws {
+        let old = try bundle(with: [AppInfo.versionKey: "0.1.0", AppInfo.buildKey: "50"])
+        XCTAssertTrue(AppInfo.versionDetail(bundle: old).contains("does not say which commit"))
+    }
+
     func testTheVersionLineShowsWhatThereIs() throws {
         XCTAssertEqual(AppInfo.versionLine(bundle: try bundle(with: [AppInfo.buildKey: "51"])), "build 51")
         XCTAssertEqual(AppInfo.versionLine(bundle: try bundle(with: [AppInfo.versionKey: "0.1.0"])), "v0.1.0")
