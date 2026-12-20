@@ -114,12 +114,13 @@ export function ConnectionStatusIndicator({
         <PopoverTrigger asChild>
           <button
             className="inline-flex items-center justify-center rounded-full hover:bg-muted p-1 transition-colors"
+            title={`${label} · ${getStatusText(attempt.status)} · View connection details`}
             aria-label={`${label} status: ${getStatusText(attempt.status)}`}
           >
             {getStatusIcon(attempt.status)}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-80" align="start">
+        <PopoverContent className="max-h-[80vh] w-80 overflow-y-auto" align="start">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="font-semibold text-sm">{label} Connection</h4>

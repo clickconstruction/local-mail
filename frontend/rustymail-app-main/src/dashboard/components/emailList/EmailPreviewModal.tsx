@@ -6,6 +6,9 @@
 // The modal that previews the selected email, with its attachments.
 
 import React from 'react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Button } from '../../../components/ui/button';
 import { RefreshCw, X, Paperclip, Download } from 'lucide-react';
 import type { Account, AttachmentInfo } from '../../../types';
@@ -15,6 +18,7 @@ import type { Email } from './types';
 
 interface EmailPreviewModalProps {
   selectedEmail: Email;
+  permanentlyDelete?: () => Promise<void>;
   setSelectedEmail: (email: Email | null) => void;
   currentAccount: Account | null;
   loadingAttachments: boolean;
@@ -25,6 +29,7 @@ interface EmailPreviewModalProps {
 
 export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
   selectedEmail,
+  permanentlyDelete,
   setSelectedEmail,
   currentAccount,
   loadingAttachments,
@@ -32,6 +37,7 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
   currentMessageId,
   downloadAttachment,
 }) => {
+  const [deleting, setDeleting] = React.useState(false);
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
@@ -118,7 +124,29 @@ export const EmailPreviewModal: React.FC<EmailPreviewModalProps> = ({
           </div>
         ) : null}
 
-        <Button onClick={() => setSelectedEmail(null)}>Close</Button>
+        <div className="flex items-center justify-between">
+          <Button onClick={() => setSelectedEmail(null)}>Close</Button>
+          {permanentlyDelete && <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" className="text-destructive" disabled={deleting}>Delete permanently…</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Permanently delete this message?</AlertDialogTitle>
+                <AlertDialogDescription className="break-words">
+                  “{selectedEmail.subject || '(No subject)'}” will be removed from {currentAccount?.email_address}. This can’t be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={() => { setDeleting(true); void permanentlyDelete().finally(() => setDeleting(false)); }}>
+                  Delete permanently
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>}
+        </div>
       </div>
     </div>
   );

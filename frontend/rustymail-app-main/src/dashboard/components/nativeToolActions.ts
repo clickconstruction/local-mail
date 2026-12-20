@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from '@/hooks/use-toast';
 
 type Action = 'reviewMoves' | 'setupClaude' | 'setupModels';
-type Bridge = { postMessage: (request: SharingRequest | { op: Action | 'suggestedMoveCount' | 'askConfigured' } | { op: 'askLocal'; prompt: string }) => Promise<unknown> };
+type Bridge = { postMessage: (request: SharingRequest | { op: Action | 'suggestedMoveCount' | 'askConfigured' } | { op: 'askLocal'; prompt: string } | { op: 'ask'; mode: 'local' | 'online'; prompt: string }) => Promise<unknown> };
 export const mailActions = () =>
   (window as Window & { webkit?: { messageHandlers?: { mailActions?: Bridge } } }).webkit?.messageHandlers?.mailActions;
 

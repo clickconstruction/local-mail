@@ -211,3 +211,194 @@ async fn deleting_for_an_unknown_account_is_not_found() {
     assert_eq!(status, 404, "{}", body);
     cleanup_test_db(name);
 }
+
+#[actix_web::test]
+#[serial]
+async fn scheduled_delivery_is_held_editable_account_scoped_and_cancellable() {
+    use super::fake_imap_server::spawn_fake_imap;
+    use super::fake_smtp_server::spawn_fake_smtp;
+    use super::outbox_worker::register_imap_and_smtp_account;
+    use rustymail::dashboard::services::OutboxWorker;
+    use chrono::{Duration, Utc};
+
+    setup_test_env();
+    let name = "dashboard_schedule";
+    let state = create_test_dashboard_state(name).await;
+    let (imap_port, mailbox) = spawn_fake_imap(vec![]).await;
+    for folder in ["Outbox", "Sent"] {
+        mailbox.lock().unwrap().folders.insert(folder.into(), vec![]);
+    }
+    let (smtp_port, smtp) = spawn_fake_smtp(false).await;
+    register_imap_and_smtp_account(&state, SENDER, imap_port, smtp_port).await;
+    let worker = OutboxWorker::new(
+        state.outbox_queue_service.clone(), state.smtp_service.clone(),
+        state.imap_session_factory.clone(), state.account_service.clone(), state.cache_service.clone(),
+    );
+    let app = test::init_service(App::new().app_data(state.clone())
+        .configure(rustymail::dashboard::api::init_routes)).await;
+    let path = "/api/dashboard/emails/scheduled";
+    let queue = &state.outbox_queue_service;
+    let at = Utc::now() + Duration::hours(2);
+    let mut req = json!({
+        "request_id": uuid::Uuid::new_v4(), "account_email": SENDER,
+        "send_at": Utc::now() - Duration::minutes(1),
+        "message": {"subject":"Original", "to":["rcpt@example.test"], "body":"Test only",
+          "cc":["copy@example.test"], "bcc":["blind@example.test"]}
+    });
+    assert_eq!(post!(&app, path, &req).0, 400);
+    assert!(queued(&state).await.is_empty());
+    req["send_at"] = json!(at);
+    let (status, result) = post!(&app, path, &req);
+    assert_eq!(status, 200, "{result}");
+    let first = result["id"].as_i64().unwrap();
+    assert_ne!(post!(&app, path, &req).0, 200);
+    assert_eq!(queued(&state).await.len(), 1);
+    assert_eq!(queue.submission_status(first, SENDER).await.unwrap(), Some(OutboxStatus::Scheduled));
+    assert!(queue.scheduled_mail("other@example.test", true).await.unwrap().is_empty());
+    assert!(!queue.cancel_scheduled("other@example.test", first).await.unwrap());
+    assert!(state.account_service.lock().await.delete_account(SENDER).await.is_err());
+    worker.process_next().await.unwrap();
+    assert!(smtp.lock().unwrap().messages.is_empty());
+    assert_eq!(queue.requeue_interrupted().await.unwrap(), 0);
+    assert!(queue.get_next_pending().await.unwrap().is_none());
+    req["request_id"] = json!(uuid::Uuid::new_v4());
+    req["replace"] = json!(first);
+    req["message"]["subject"] = json!("Edited");
+    req["send_at"] = json!(at + Duration::minutes(10));
+    let (status, result) = post!(&app, path, &req);
+    assert_eq!(status, 200, "{result}");
+    let id = result["id"].as_i64().unwrap();
+    assert_ne!(first, id);
+    assert_eq!(post!(&app, path, &req).0, 400);
+    let get = test::TestRequest::get().uri(&format!("{path}?account_email={SENDER}&details=true"))
+        .insert_header(("X-API-Key", api_key())).to_request();
+    let listed: Value = test::call_and_read_body_json(&app, get).await;
+    assert_eq!(listed[0]["message"]["subject"], "Edited");
+    assert_eq!(listed[0]["message"]["bcc"][0], "blind@example.test");
+    assert_eq!(queue.release_due(at).await.unwrap(), 0);
+    req["request_id"] = json!(uuid::Uuid::new_v4());
+    req["replace"] = Value::Null;
+    let cancel_id = post!(&app, path, &req).1["id"].as_i64().unwrap();
+    let del = test::TestRequest::delete().uri(&format!("{path}/{cancel_id}?account_email={SENDER}"))
+        .insert_header(("X-API-Key", api_key())).to_request();
+    assert_eq!(test::call_service(&app, del).await.status(), 204);
+    assert_eq!(queue.release_due(at + Duration::minutes(10)).await.unwrap(), 1);
+    assert_eq!(queue.release_due(at + Duration::days(1)).await.unwrap(), 0);
+    assert!(!queue.cancel_scheduled(SENDER, id).await.unwrap());
+    worker.process_next().await.unwrap();
+    worker.process_next().await.unwrap();
+    assert!(queue.scheduled_mail(SENDER, false).await.unwrap().is_empty());
+    {
+        let smtp = smtp.lock().unwrap();
+        assert_eq!(smtp.messages.len(), 1);
+        assert!(smtp.messages[0].contains("Subject: Edited"));
+        assert!(!smtp.messages[0].contains("blind@example.test"));
+        assert!(smtp.rcpt_to.iter().any(|r| r.contains("blind@example.test")));
+    }
+    cleanup_test_db(name);
+}
+
+#[cfg(target_os = "macos")]
+#[actix_web::test]
+#[serial]
+async fn scheduled_sleep_is_opt_in_and_shared_until_the_last_delivery() {
+    let name = "schedule_awake";
+    let (app, state) = app_with_sender!(name);
+    let queue = &state.outbox_queue_service;
+    let path = "/api/dashboard/emails/scheduled";
+    let mut req = json!({
+        "request_id": uuid::Uuid::new_v4(), "account_email": SENDER,
+        "send_at": chrono::Utc::now() + chrono::Duration::hours(1),
+        "message": {"subject":"Sleep test", "to":["rcpt@example.test"], "body":"Test only"}
+    });
+    let first = post!(&app, path, &req).1["id"].as_i64().unwrap();
+    assert!(!queue.awake_active().await);
+    assert_eq!(queue.set_keep_awake("other@example.test", first, true).await.unwrap(), None);
+    let toggle = test::TestRequest::put().uri(&format!("{path}/{first}/awake"))
+        .insert_header(("X-API-Key", api_key()))
+        .set_json(json!({"account_email": SENDER, "enabled":true})).to_request();
+    let response: Value = test::call_and_read_body_json(&app, toggle).await;
+    assert_eq!(response["awake_active"], true);
+    assert_eq!(queue.scheduled_mail(SENDER, true).await.unwrap()[0]["keep_awake"], true);
+    req["keep_awake"] = json!(true);
+    req["request_id"] = json!(uuid::Uuid::new_v4());
+    let second = post!(&app, path, &req).1["id"].as_i64().unwrap();
+    assert!(queue.refresh_awake().await);
+    assert!(queue.cancel_scheduled(SENDER, first).await.unwrap());
+    assert!(queue.awake_active().await);
+    queue.set_keep_awake(SENDER, second, false).await.unwrap();
+    assert!(!queue.awake_active().await);
+    queue.set_keep_awake(SENDER, second, true).await.unwrap();
+    assert!(queue.cancel_scheduled(SENDER, second).await.unwrap());
+    assert!(!queue.awake_active().await);
+    for fail in [true, false] {
+        req["request_id"] = json!(uuid::Uuid::new_v4());
+        let id = post!(&app, path, &req).1["id"].as_i64().unwrap();
+        queue.mark_sending(id).await.unwrap();
+        assert!(queue.awake_active().await);
+        if fail {
+            queue.mark_failed(id, "simulated failure".into()).await.unwrap();
+        } else {
+            queue.mark_smtp_sent(id).await.unwrap();
+        }
+        assert!(!queue.awake_active().await);
+        assert_eq!(queue.set_keep_awake(SENDER, id, true).await.unwrap(), None);
+    }
+    cleanup_test_db(name);
+}
+
+#[actix_web::test]
+#[serial]
+async fn server_delivery_is_separate_from_the_local_outbox() {
+    let name = "delivery_isolated";
+    let (app, state) = app_with_sender!(name);
+    let body = json!({"account_email":SENDER});
+    let base = "/api/dashboard/emails/delivery";
+    let (status, setup) = post!(&app, &format!("{base}/config"), &body);
+    assert_eq!(status, 200);
+    assert_eq!(setup, json!({}));
+    let request = json!({
+        "account_email":SENDER,"connection":"stale",
+        "send_at":chrono::Utc::now()+chrono::Duration::hours(2),
+        "request_id":uuid::Uuid::new_v4(),
+        "message":{"to":["test@example.test"],"body":"Test only","subject":"Server"}
+    });
+    assert_ne!(post!(&app, &format!("{base}/schedule"), request).0, 200);
+    assert!(queued(&state).await.is_empty());
+    cleanup_test_db(name);
+}
+
+#[actix_web::test]
+#[serial]
+async fn outbox_includes_unsent_mail_and_drops_it_at_smtp_acceptance() {
+    let name = "outbox_folder";
+    let (app, state) = app_with_sender!(name);
+    let queue = &state.outbox_queue_service;
+    let path = format!("/api/dashboard/emails/send?account_email={SENDER}");
+    let mail = json!({"to":["to@example.test"],"subject":"Review","body":"Private","bcc":["hidden@example.test"]});
+    let id = post!(&app, &path, &mail).1["queue_id"].as_i64().unwrap();
+    let get = test::TestRequest::get()
+        .uri(&format!("/api/dashboard/emails/scheduled?account_email={SENDER}&outbox=true"))
+        .insert_header(("X-API-Key", api_key())).to_request();
+    let summary: Value = test::call_and_read_body_json(&app, get).await;
+    assert_eq!(summary[0]["scheduled"], false);
+    assert_eq!(summary[0]["status"], "pending");
+    assert!(summary[0]["at"].as_i64().unwrap() > 0);
+    assert!(summary[0].get("message").is_none());
+    assert!(queue.scheduled_mail(SENDER, true).await.unwrap().is_empty());
+    assert!(queue.outbox("other@example.test", true, true).await.unwrap().is_empty());
+    queue.mark_sending(id).await.unwrap();
+    assert!(!queue.cancel_scheduled(SENDER, id).await.unwrap());
+    assert_eq!(queue.outbox(SENDER, true, true).await.unwrap()[0]["status"], "sending");
+    queue.mark_smtp_sent(id).await.unwrap();
+    assert!(queue.outbox(SENDER, true, true).await.unwrap().is_empty());
+    let failed = post!(&app, &path, &mail).1["queue_id"].as_i64().unwrap();
+    queue.mark_failed(failed,"private failure detail".into()).await.unwrap();
+    let list = queue.outbox(SENDER, true, true).await.unwrap();
+    assert_eq!(list[0]["status"], "failed");
+    assert!(!list[0].to_string().contains("private failure detail"));
+    assert!(!queue.cancel_scheduled("other@example.test", failed).await.unwrap());
+    assert!(queue.cancel_scheduled(SENDER, failed).await.unwrap());
+    assert!(queue.outbox(SENDER, false, true).await.unwrap().is_empty());
+    cleanup_test_db(name);
+}

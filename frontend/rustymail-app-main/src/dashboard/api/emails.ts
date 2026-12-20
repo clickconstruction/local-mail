@@ -11,6 +11,8 @@ import { authFetch } from './authFetch';
 const API_BASE = `${config.api.baseUrl}/dashboard`;
 
 export interface SendEmailRequest {
+  in_reply_to?: string;
+  references?: string;
   to: string[];
   cc?: string[];
   bcc?: string[];

@@ -26,7 +26,7 @@ pub use db_sync::*;
 pub enum AccountError {
     #[error("Mail is syncing. Wait for sync to finish and try again.")]
     SyncBusy,
-    #[error("Finish sending queued mail or wait for running jobs before removing this account.")]
+    #[error("Cancel scheduled mail, disconnect any delivery server and wait for queued sends and running jobs before removing this account.")]
     WorkPending,
     #[error("Database error: {0}")]
     DatabaseError(#[from] sqlx::Error),

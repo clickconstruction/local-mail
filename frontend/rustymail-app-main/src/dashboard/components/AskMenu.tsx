@@ -9,6 +9,8 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAccount } from '@/contexts/AccountContext';
+import { Dialog } from '@/components/ui/dialog';
+import { CodexSetupContent } from './ask/CodexSetup';
 import { openNativeTool } from './nativeToolActions';
 
 export interface InlineAsk {
@@ -40,6 +42,7 @@ function Choice({ icon: Icon, title, hint, onSelect, disabled }: {
 export default function AskMenu({ inline, onOpenAssistant, onAddAccount }: AskMenuProps) {
   const { currentAccount, loading } = useAccount();
   const [open, setOpen] = useState(false);
+  const [codexOpen, setCodexOpen] = useState(false);
   const navigate = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -71,49 +74,55 @@ export default function AskMenu({ inline, onOpenAssistant, onAddAccount }: AskMe
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="mac-ask inline-flex items-center justify-center rounded-full"
-          title="Ask about mail or set up an agent (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K">
-          <Sparkles aria-hidden="true" size={15} fill="currentColor" strokeWidth={1.5} />
-          Ask
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end" sideOffset={7} collisionPadding={10}
-        className="w-[332px] max-w-[calc(100vw-20px)] rounded-xl p-1.5 shadow-xl"
-        aria-label="Ask Local Mail"
-        onCloseAutoFocus={event => {
-          // Let the destination take focus instead of returning it to the Ask button.
-          const go = navigate.current;
-          navigate.current = null;
-          if (go) {
-            event.preventDefault();
-            go();
-          }
-        }}
-      >
-        <DropdownMenuLabel className="flex items-center justify-between px-3 text-[13px]">
-          Ask Local Mail
-          <kbd className="font-sans text-xs font-normal text-muted-foreground">⇧⌘K</kbd>
-        </DropdownMenuLabel>
-        {currentAccount ? (
-          <Choice icon={MessageCircle} title="Open Assistant" hint="Ask about messages in this account."
-            disabled={loading} onSelect={() => { navigate.current = onOpenAssistant; }} />
-        ) : (
-          <Choice icon={MailPlus} title={loading ? 'Checking accounts…' : 'Add a mail account'}
-            hint="Connect an inbox to ask about your mail."
-            disabled={loading} onSelect={() => { navigate.current = onAddAccount; }} />
-        )}
-        <DropdownMenuSeparator className="mx-1" />
-        <DropdownMenuLabel className="px-3 text-xs text-muted-foreground">Set up an agent</DropdownMenuLabel>
-        <Choice icon={Laptop} title="On this Mac"
-          hint="Choose a local model to keep your mail on this Mac."
-          onSelect={() => void openNativeTool('setupModels')} />
-        <Choice icon={Terminal} title="Claude Code"
-          hint="Review access before connecting. Mail that Claude reads goes to Anthropic."
-          onSelect={() => void openNativeTool('setupClaude')} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="mac-ask inline-flex items-center justify-center rounded-full"
+            title="Ask about mail or set up an agent (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K">
+            <Sparkles aria-hidden="true" size={15} fill="currentColor" strokeWidth={1.5} />
+            Ask
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end" sideOffset={7} collisionPadding={10}
+          className="w-[332px] max-w-[calc(100vw-20px)] rounded-xl p-1.5 shadow-xl"
+          aria-label="Ask Local Mail"
+          onCloseAutoFocus={event => {
+            // Let the destination take focus instead of returning it to the Ask button.
+            const go = navigate.current;
+            navigate.current = null;
+            if (go) {
+              event.preventDefault();
+              go();
+            }
+          }}
+        >
+          <DropdownMenuLabel className="flex items-center justify-between px-3 text-[13px]">
+            Ask Local Mail
+            <kbd className="font-sans text-xs font-normal text-muted-foreground">⇧⌘K</kbd>
+          </DropdownMenuLabel>
+          {currentAccount ? (
+            <Choice icon={MessageCircle} title="Open Assistant" hint="Ask about messages in this account."
+              disabled={loading} onSelect={() => { navigate.current = onOpenAssistant; }} />
+          ) : (
+            <Choice icon={MailPlus} title={loading ? 'Checking accounts…' : 'Add a mail account'}
+              hint="Connect an inbox to ask about your mail."
+              disabled={loading} onSelect={() => { navigate.current = onAddAccount; }} />
+          )}
+          <DropdownMenuSeparator className="mx-1" />
+          <DropdownMenuLabel className="px-3 text-xs text-muted-foreground">Set up an agent</DropdownMenuLabel>
+          <Choice icon={Laptop} title="On this Mac"
+            hint="Choose a local model to keep your mail on this Mac."
+            onSelect={() => void openNativeTool('setupModels')} />
+          <Choice icon={Terminal} title="Claude Code"
+            hint="Review access before connecting. Mail that Claude reads goes to Anthropic."
+            onSelect={() => void openNativeTool('setupClaude')} />
+          <Choice icon={Terminal} title="Codex"
+            hint="Copy a setup prompt for mail search and reading."
+            onSelect={() => { navigate.current = () => setCodexOpen(true); }} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {codexOpen && <Dialog open onOpenChange={setCodexOpen}><CodexSetupContent /></Dialog>}
+    </>
   );
 }

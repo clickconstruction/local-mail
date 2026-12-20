@@ -24,7 +24,7 @@ mod imap_copies;
 mod smtp_only;
 
 use super::smtp_auth::{build_smtp_transport, gmail_saves_sent_copy};
-pub use compose::{compose_message, reply_references};
+pub use compose::{compose_at, compose_message, reply_references};
 
 #[derive(Error, Debug)]
 pub enum SmtpError {
@@ -48,7 +48,7 @@ pub enum SmtpError {
     MissingCredentials(String),
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendEmailRequest {
     pub to: Vec<String>,
     pub cc: Option<Vec<String>>,

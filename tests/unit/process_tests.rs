@@ -156,6 +156,7 @@ fn mail_is_filed_anywhere_but_the_inbox_and_the_mail_programs_own_folders() {
         "Drafts",
         "[Gmail]/Trash",
         "Junk Email",
+        "Deleted",
         "Deleted Items",
     ] {
         assert!(!is_filing_folder(folder), "{folder}");
@@ -169,6 +170,19 @@ fn tree(paths: &[&str]) -> Vec<rustymail::imap::Folder> {
             .map(|path| (path.to_string(), Some(".".into()), vec![]))
             .collect(),
     )
+}
+
+#[test]
+fn outlook_deleted_is_a_last_resort_only_in_the_mailbox_namespace() {
+    let resolve = |paths: &[&str]| trash_folder(&tree(paths));
+    assert_eq!(resolve(&["INBOX", "Deleted"]).as_deref(), Some("Deleted"));
+    assert_eq!(
+        resolve(&["INBOX", "INBOX.deleted"]).as_deref(),
+        Some("INBOX.deleted")
+    );
+    assert_eq!(resolve(&["Deleted", "Trash"]).as_deref(), Some("Trash"));
+    assert_eq!(resolve(&["Projects", "Projects.Deleted", "Archive"]), None);
+    assert_eq!(resolve(&["INBOX", "Deleted", "INBOX.Deleted"]), None);
 }
 
 #[test]

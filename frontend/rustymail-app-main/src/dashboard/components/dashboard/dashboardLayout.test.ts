@@ -17,6 +17,8 @@ import {
   usesRail,
   emailTabHoldsAssistant,
   initialEmailListWidth,
+  mailPaneWidths,
+  parseFolderLayout,
   keepsMailTabsMounted,
 } from './dashboardLayout.ts';
 
@@ -108,4 +110,45 @@ test('Connect has a rail entry of its own, apart from the mail screens and Devel
   assert.deepEqual(CONNECT, { value: 'connect', label: 'Connect' });
   assert.equal(RAIL_TABS.some((tab) => tab.value === CONNECT.value), false);
   assert.equal(isDeveloperTab(CONNECT.value), false);
+});
+
+test('the default Mail columns are compact and independently adjustable', () => {
+  const initial = mailPaneWidths(1208, true, 35);
+  assert.equal(initial.folders, 96);
+  assert.equal(initial.list, 389);
+  assert.equal(mailPaneWidths(1208, true, 35, 212).list, initial.list);
+  assert.equal(mailPaneWidths(1208, true, 35, 212, 415).folders, 212);
+  assert.equal(mailPaneWidths(1208, true, 35, 70, 140).folders, 84);
+  assert.equal(mailPaneWidths(1208, true, 35, 70, 140).list, 264);
+});
+
+test('Mail preserves a reader on small windows and respects layouts without a tree', () => {
+  const tight = mailPaneWidths(828, true, 35, 320, 550);
+  assert.equal(828 - tight.folders - tight.list, 300);
+  assert.equal(tight.list, 264);
+  const wide = mailPaneWidths(1400, true, 35, 320, 550);
+  assert.equal(wide.list, 550);
+  assert.equal(wide.folders, 320);
+  const plain = mailPaneWidths(1200, false, 50, 180);
+  assert.equal(plain.folders, 0);
+  assert.equal(plain.list, 600);
+});
+
+test('folder navigation always has a visible location', () => {
+  for (const value of [null, 'hidden', 'sidebar']) assert.equal(parseFolderLayout(value), 'sidebar');
+  assert.equal(parseFolderLayout('header'), 'header');
+});
+
+test('a saved dual layout keeps the sidebar without a duplicate picker', () => {
+  assert.equal(parseFolderLayout('both'), 'sidebar');
+});
+
+test('collapsing folders gives the reader the space and preserves the preferred list width', () => {
+  for (const width of [undefined, 415]) {
+    const shown = mailPaneWidths(1208, true, 35, 198, width);
+    const hidden = mailPaneWidths(1208, true, 35, 198, width, true);
+    assert.equal(hidden.folders, 0);
+    assert.equal(hidden.list, shown.list);
+  }
+  assert.equal(mailPaneWidths(800, true, 35, 198, 500, true).list, 500);
 });

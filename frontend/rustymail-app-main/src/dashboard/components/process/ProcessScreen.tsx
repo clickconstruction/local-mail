@@ -10,19 +10,24 @@
 
 import { NativeTools } from '../NativeTools';
 import React, { useEffect, useRef, useState } from 'react';
-import { Undo2 } from 'lucide-react';
+import { Layers, Mail, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
 import { useAccount } from '@/contexts/AccountContext';
 import { isTyping } from '../../utils/isTyping';
 import EmailBody from '../EmailBody';
 import { SendMailDialog } from '../SendMailDialog';
 import { useShownMail } from '../emailList/useShownMail';
+import { archiveFolder } from '../emailList/mailFolders';
 import { useCachedFolders } from '../emailList/useCachedFolders';
 import DecisionPanel, { type DecisionDetails, type PanelMode } from './DecisionPanel';
 import type { PickedFolder } from './FolderPicker';
 import ProcessBatches from './ProcessBatches';
 import ProcessOneCard from './ProcessOneCard';
-import { actionForKey, archiveKey, removalChoice, queueOrder, type ProcessAction } from './processLogic';
+import PaneDivider from '../dashboard/PaneDivider';
+import { useProcessWidth } from './useProcessWidth';
+import './ProcessPanel.css';
+import { actionForKey, archiveKey, PROCESS_WIDTH, removalChoice, replyAllRecipients, queueOrder, type ProcessAction } from './processLogic';
 import { useProcessDecisions, type DecisionChoices } from './useProcessDecisions';
 import { PROCESS_FOLDER, fetchMailText, useForgetFolder, useProcessQueue, type MailText } from './useProcessQueue';
 import type { Outcome, QueueItem } from './processTypes';
@@ -33,6 +38,7 @@ const BATCH_APPROVE_KEY = 'a';
 // A reply or a forward being written; once it is sent, `then` is carried out.
 interface Compose {
   mode: 'reply' | 'forward';
+  replyAll?: { to: string[]; cc: string[] };
   item: QueueItem;
   text: MailText;
   then: { outcome: Outcome } & DecisionChoices;
@@ -60,6 +66,7 @@ const ProcessScreen: React.FC<ProcessScreenProps> = (props) => {
 const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }) => {
   const { currentAccount } = useAccount();
   const accountId = currentAccount?.id;
+  const { toast } = useToast();
   const { data: queue, isLoading, isError } = useProcessQueue(accountId);
   const { data: foldersData } = useCachedFolders(accountId);
   const allFolders = foldersData?.folders ?? [];
@@ -73,10 +80,12 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
   };
   const { decide, undo, last, isBusy } = useProcessDecisions(accountId);
   const forgetFolder = useForgetFolder(accountId);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lane, setLane] = useState<LaneTab>('one');
   const [skipped, setSkipped] = useState<number[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
   const [compose, setCompose] = useState<Compose | null>(null);
+  const openingCompose = useRef(false);
   const firstBatchApprove = useRef<HTMLButtonElement>(null);
 
   const ordered = queueOrder(queue?.one_at_a_time ?? [], skipped);
@@ -85,13 +94,27 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
   const batches = queue?.batches ?? [];
   const batchMails = batches.reduce((sum, batch) => sum + batch.items.length, 0);
 
-  const openCompose = async (mode: Compose['mode'], mail: QueueItem, then: Compose['then']) => {
-    if (!accountId) return;
-    const text = await fetchMailText(accountId, PROCESS_FOLDER, mail.uid).catch(() => ({
-      body_text: mail.preview,
-      to_addresses: [],
-    }));
-    setCompose({ mode, item: mail, text, then });
+  const openCompose = async (mode: Compose['mode'] | 'replyAll', mail: QueueItem, then: Compose['then']) => {
+    if (!accountId || openingCompose.current) return;
+    openingCompose.current = true;
+    try {
+      const text: MailText = await fetchMailText(accountId, PROCESS_FOLDER, mail.uid).catch(() => ({
+        body_text: mail.preview,
+        to_addresses: [],
+      }));
+      if (mode === 'replyAll') {
+        const replyAll = replyAllRecipients(currentAccount.email_address, mail.from_address, text);
+        if (!replyAll || (mail.message_id && mail.message_id !== text.message_id)) {
+          toast({ title: 'Couldn’t verify the reply list', description: 'Try again or use Shift-R to reply only to the sender.' });
+          return;
+        }
+        setCompose({ mode: 'reply', replyAll, item: mail, text, then });
+      } else {
+        setCompose({ mode, item: mail, text, then });
+      }
+    } finally {
+      openingCompose.current = false;
+    }
   };
 
   const act = (action: ProcessAction) => {
@@ -111,9 +134,16 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
       case 'delegate':
         return setPanel(action);
       case 'respond':
-        return void openCompose('reply', item, { outcome: 'respond', folder });
+      case 'replyAll':
+        return void openCompose(action === 'replyAll' ? 'replyAll' : 'reply', item, { outcome: 'respond', folder });
       case 'forward':
         return void openCompose('forward', item, { outcome: 'forward', folder });
+      case 'archive': {
+        const path = archiveFolder(allFolders);
+        if (path) void decide([item], 'file', { folder: { folder: path, isNew: false } });
+        else toast({ title: 'No unique Archive folder found', description: 'Press M to choose a folder.' });
+        return;
+      }
       case 'trash':
         return void decide([item], 'trash', { folder: null });
       case 'skip':
@@ -132,12 +162,18 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
 
   // Keys act on what is on screen, so they always see this render's state.
   const onKey = (event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || panel || compose) return;
-    if (isTyping(event.target) || pressesAButton(event)) return;
-    const action = actionForKey(event.key);
+    if (event.defaultPrevented || event.isComposing || event.repeat || isBusy || openingCompose.current) return;
+    if (panel || compose || isTyping(event.target) || pressesAButton(event)) return;
+    // Includes the reader's separate composer, menus and the Why popover.
+    if (document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [aria-modal="true"]')) return;
+    const action = actionForKey(event.key, event);
+    if (action === 'undo') {
+      if (last) { event.preventDefault(); act('undo'); }
+      return;
+    }
     if (lane === 'batches') {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key.toLowerCase() === BATCH_APPROVE_KEY) firstBatchApprove.current?.click();
-      if (action === 'undo') act(action);
       return;
     }
     if (action) {
@@ -156,50 +192,57 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
     return () => window.removeEventListener('keydown', listener);
   }, [isActive]);
 
+  const showSettings = settingsOpen || !removal;
+  const single = lane === 'one';
+  const sizing = useProcessWidth(!!panel || showSettings || !accountId);
+  const largeCounts = single && (String(ordered.length).length + String(batchMails).length > 5);
   const laneTab = (tab: LaneTab, label: string, count: number) => (
     <button
       type="button"
-      className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-sm ${lane === tab ? 'bg-primary/10 font-medium' : 'text-muted-foreground hover:bg-muted/50'}`}
+      title={`${label} · ${count}`} aria-label={`${label} ${count}`}
+      className={`process-tab flex min-w-0 items-center gap-1.5 border-b-2 px-1 py-2 text-[13px] ${lane === tab ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
       aria-pressed={lane === tab}
       onClick={() => setLane(tab)}
     >
-      {label} <span className="text-muted-foreground">{count}</span>
+      {tab === 'one' ? <Mail aria-hidden className="process-tab-icon h-4 w-4 shrink-0" /> : <Layers aria-hidden className="process-tab-icon h-4 w-4 shrink-0" />}
+      <span className="process-tab-label">{label}</span>
+      <span className="process-count truncate text-xs tabular-nums text-muted-foreground" title={String(count)}>{count}</span>
     </button>
   );
 
   return (
     <div className="flex min-h-0 flex-1" data-testid="process-screen">
-      <div className={`flex min-h-0 flex-col p-3 ${lane === 'one' ? 'w-[32%] min-w-[290px] max-w-[400px] border-r' : 'mx-auto w-full max-w-4xl'}`}>
-        <div className="flex flex-wrap items-center gap-1">
-          {laneTab('one', 'One at a time', ordered.length)}
+      <div style={single ? { width: sizing.width } : undefined}
+        className={`flex min-h-0 flex-col ${single ? 'process-panel shrink-0 bg-card' : 'mx-auto w-full max-w-4xl'}`}>
+        <div className="process-tabs flex shrink-0 items-center gap-3 border-b px-3" data-large-counts={largeCounts}>
+          {laneTab('one', 'Single', ordered.length)}
           {laneTab('batches', 'Batches', batchMails)}
-          {last && (
-            <Button size="sm" variant="ghost" className="ml-auto min-w-0" disabled={isBusy} onClick={() => act('undo')}>
-              <Undo2 className="mr-1.5 h-4 w-4 shrink-0" />
-              <span className="truncate">Undo: {last.summary}</span>
-              <kbd className="ml-2 text-xs opacity-70">Z</kbd>
-            </Button>
+          {accountId && (
+            <button type="button" aria-label="Processing preferences" title="Processing preferences"
+              aria-expanded={showSettings} disabled={!removal} onClick={() => setSettingsOpen(!settingsOpen)}
+              className={`ml-auto shrink-0 rounded p-1.5 hover:bg-muted ${showSettings ? 'text-primary' : 'text-muted-foreground'}`}>
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            </button>
           )}
         </div>
-        {accountId && (
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            Trash suggestions
-            <select
-              className="min-w-0 flex-1 rounded-md border bg-background p-1.5 text-foreground"
-              value={archive}
-              disabled={isBusy}
-              onChange={(event) => chooseArchive(event.target.value)}
-            >
-              <option value="">Delete (move to Trash)</option>
-              {!removal && <option disabled value={archive}>Choose another archive folder</option>}
-              <optgroup label="Archive in">
-                {destinations.map((name) => <option key={name} value={name}>Archive in {name}</option>)}
-              </optgroup>
-            </select>
-          </label>
-        )}
-        {accountId && <NativeTools action="reviewMoves" />}
-        <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+        <div className="process-content min-h-0 flex-1 overflow-y-auto p-3 [overflow-wrap:anywhere]">
+          {accountId && showSettings && (
+            <label className="mb-3 block max-w-sm space-y-1.5 border-b pb-3 text-xs text-muted-foreground">
+              <span>For trash suggestions</span>
+              <select
+                className="block w-full rounded-md border bg-background p-1.5 text-foreground"
+                value={archive}
+                disabled={isBusy}
+                onChange={(event) => chooseArchive(event.target.value)}
+              >
+                <option value="">Delete (move to Trash)</option>
+                {!removal && <option disabled value={archive}>Choose another archive folder</option>}
+                <optgroup label="Archive in">
+                  {destinations.map((name) => <option key={name} value={name}>Archive in {name}</option>)}
+                </optgroup>
+              </select>
+            </label>
+          )}
           {!accountId && (
             <div className="space-y-3 text-sm text-muted-foreground">
               <p>There is no mail to work through yet.</p>
@@ -210,14 +253,11 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
           )}
           {isLoading && <p className="text-sm text-muted-foreground">Reading the inbox…</p>}
           {isError && <p className="text-sm text-destructive">The inbox could not be read.</p>}
-          {lane === 'one' && queue && !item && (
-            <p className="text-sm text-muted-foreground">Nothing left to decide one at a time.</p>
-          )}
           {lane === 'one' && item && !panel && (
             <ProcessOneCard
               removal={removal}
               item={item}
-              position={`1 of ${ordered.length}`}
+              key={item.uid}
               isBusy={isBusy}
               onAction={act}
               onArchive={() => removal?.folder && void decide([item], 'file', { folder: removal.folder })}
@@ -252,12 +292,37 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
             />
           )}
         </div>
+        {last && (
+          <Button size="sm" variant="ghost" className="process-undo mx-2 mb-1 justify-start" aria-label={`Undo ${last.summary}`} title={`Undo ${last.summary} (Z)`} disabled={isBusy} onClick={() => act('undo')}>
+            <Undo2 aria-hidden /> <span className="truncate">Undo {last.summary}</span>
+            <kbd className="ml-auto text-xs text-muted-foreground">Z</kbd>
+          </Button>
+        )}
+        {accountId && <NativeTools action="reviewMoves" />}
       </div>
-      {lane === 'one' && (
+      {single && (
+        <PaneDivider {...sizing} label="Resize Process panel" maximum={PROCESS_WIDTH.max}
+          reset={() => sizing.resize(PROCESS_WIDTH.initial, true)} />
+      )}
+      {lane === 'one' && queue && !item && (
+        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
+          <p className="text-sm text-muted-foreground">Nothing left to decide one at a time.</p>
+          {batchMails > 0 && <Button size="sm" variant="secondary" onClick={() => setLane('batches')}>Review batches</Button>}
+        </div>
+      )}
+      {lane === 'one' && item && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           <EmailBody
             currentFolder={PROCESS_FOLDER}
             selectedEmailContext={shownMail}
+            unavailablePreview={
+              <div className="max-w-xl space-y-2 p-5 [overflow-wrap:anywhere]">
+                <p className="font-medium">{item.subject || '(No subject)'}</p>
+                <p className="text-sm">{item.from_name || item.from_address}</p>
+                <p>{item.preview}</p>
+                <p className="text-sm text-muted-foreground">Only the saved preview is available.</p>
+              </div>
+            }
           />
         </div>
       )}
@@ -267,6 +332,7 @@ const AccountProcess: React.FC<ProcessScreenProps> = ({ isActive, onAddAccount }
           onOpenChange={(open) => !open && setCompose(null)}
           accountEmail={currentAccount?.email_address}
           mode={compose.mode}
+          replyAll={compose.replyAll}
           originalEmail={{
             subject: compose.item.subject,
             from_address: compose.item.from_address,

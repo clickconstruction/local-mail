@@ -5,6 +5,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { sharing, sharingKey, type SharingState, type Offer } from './accountSharing';
+import { TrashSetting } from './emailList/TrashSetting';
 import { SharedAccounts, SharingButton } from './SharedAccounts';
 import { useState } from 'react';
 import { Account } from '../../types';
@@ -209,6 +210,7 @@ export function AccountListPanel({
                       <p className="text-sm text-muted-foreground">
                         {account.email_address}
                       </p>
+                      {account.is_active && !microsoftSignInPending(account) && <TrashSetting account={account.id} />}
                       {account.connection_status && (
                         <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
                           <ConnectionStatusIndicator

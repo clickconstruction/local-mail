@@ -1,0 +1,46 @@
+/* Copyright (c) 2025 TexasFortress.AI */
+/* This Source Code Form is subject to the terms of the Mozilla Public */
+/* License, v. 2.0. If a copy of the MPL was not distributed with this */
+/* file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+.process-panel { container: process / inline-size; }
+.process-tab-icon { display: none; }
+
+/* Keep the message reader independent of the panel's label breakpoints. */
+@container process (width < 15.25rem) {
+  .process-panel .process-tabs { gap: 5px; padding-inline: 8px; }
+  .process-panel .process-tab { padding-inline: 1px; gap: 4px; font-size: 12px; }
+  .process-panel .process-content { padding-inline: 8px; }
+  .process-panel .process-action { gap: 6px; padding-inline: 8px; }
+  .process-panel .process-moves { padding-inline: 12px; }
+}
+@container process (width < 12rem) {
+  .process-panel .process-tab-label, .process-panel .process-action kbd { display: none; }
+  .process-panel .process-tab-icon { display: block; }
+  .process-panel .process-tabs { justify-content: space-between; }
+  .process-panel .process-tabs > button:last-child { margin-left: 0; }
+}
+@container process (width < 10rem) {
+  .process-panel .process-action > span, .process-panel .process-undo > span, .process-panel .process-undo kbd,
+  .process-panel .process-moves > span, .process-panel .process-destination, .process-panel .process-suggestion span { display: none; }
+  .process-panel .process-action, .process-panel .process-undo, .process-panel .process-moves, .process-panel .process-suggestion {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .process-panel .process-suggestion button { padding: 6px; }
+  .process-panel .process-action { height: 36px; }
+}
+@container process (width < 9rem) {
+  .process-panel .process-count { display: none; }
+}
+@container process (width < 7rem) {
+  .process-panel .process-tabs { flex-direction: column; gap: 2px; padding-block: 6px; }
+  .process-panel .process-tab { padding: 7px; border: 0; border-radius: 6px; }
+  .process-panel .process-tab[aria-pressed="true"] { color: hsl(var(--primary)); background: hsl(var(--primary) / .12); }
+}
+
+.process-panel [data-large-counts="true"] .process-tab-icon { display: block; }
+.process-panel [data-large-counts="true"] .process-tab-label { display: none; }
+@container process (width < 12rem) {
+  .process-panel [data-large-counts="true"] .process-count { display: none; }
+}

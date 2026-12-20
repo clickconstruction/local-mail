@@ -8,7 +8,7 @@ import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { useAccount } from '../../contexts/AccountContext';
-import { RefreshCw, Mail, Paperclip, Download, Archive, ChevronDown } from 'lucide-react';
+import { RefreshCw, Mail, Paperclip, Download, Archive } from 'lucide-react';
 import { format } from 'date-fns';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
@@ -17,14 +17,17 @@ import { NOT_IN_A_LIST } from './emailList/types';
 import './EmailBody.css';
 import AskPanel from './ask/AskPanel';
 import { matchingPassage } from './ask/mailQuestion';
+import MessageHeader from './people/MessageHeader';
 import ReaderTools from './ReaderTools';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
+import { useSenderImages } from '../hooks/useSenderImages';
 import { useAuthenticatedImages } from '../hooks/useAuthenticatedImages';
 import MailActions from './mailActions/MailActions';
+import MessageAgent from './mailActions/MessageAgent';
 import { SendMailDialog } from './SendMailDialog';
 
-interface Email {
+export interface Email {
   id: number;
   uid: number;
   message_id: string | null;
@@ -32,6 +35,8 @@ interface Email {
   from_address: string | null;
   from_name: string | null;
   to_addresses: string[];
+  cc_addresses?: string[];
+  bcc_addresses?: string[];
   date: string | null;
   internal_date: string | null;
   flags: string[];
@@ -40,6 +45,7 @@ interface Email {
 }
 
 interface EmailBodyProps {
+  unavailablePreview?: React.ReactNode;
   onCloseAsk?: () => void;
   sourceAnswer?: string;
   currentFolder: string;
@@ -58,7 +64,7 @@ const EmailBody: React.FC<EmailBodyProps> = props => {
   return <MessageReader key={key} {...props} />;
 };
 
-const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer }) => {
+const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer, unavailablePreview }) => {
   const { currentAccount: chosenAccount, accounts } = useAccount();
   const currentAccount = accountId ? accounts.find((account) => account.id === accountId) : chosenAccount;
   const { toast } = useToast();
@@ -68,13 +74,12 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   const [currentMessageId, setCurrentMessageId] = useState<string>('');
   const [loadingAttachments, setLoadingAttachments] = useState(true);
   const [viewMode, setViewMode] = useState<'html' | 'text'>('html');
-  // Remote images stay off until shown, per email: the key names the email
-  // they were shown for, so selecting another email hides them again.
-  const imagesKey = `${currentAccount?.id}|${currentFolder}|${selectedEmailContext?.uid}`;
-  const [imagesShownFor, setImagesShownFor] = useState<string | null>(null);
-  const showImages = imagesShownFor === imagesKey;
+  const images = useSenderImages(email?.from_address);
+  const showImages = images.visible;
 
   // Compose dialog state
+  const [agentReply, setAgentReply] = useState('');
+  const [movedTo, setMovedTo] = useState('');
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeMode, setComposeMode] = useState<'compose' | 'reply' | 'forward'>('compose');
 
@@ -287,6 +292,12 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     );
   }
 
+  if (movedTo) {
+    return <div role="status" className="grid h-full place-items-center p-4 text-sm text-muted-foreground">
+      Moved to {movedTo}
+    </div>;
+  }
+
   if (!selectedEmailContext) {
     return (
       <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
@@ -330,7 +341,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
           </CardTitle>
         </CardHeader>
         <CardContent className="flex-1 flex items-center justify-center">
-          <p className="text-muted-foreground">Email not found</p>
+          {unavailablePreview ?? <p className="text-muted-foreground">Email not found</p>}
         </CardContent>
         {onCloseAsk && <AskPanel scope="Message unavailable" sources={[]} onClose={onCloseAsk}
           onSource={() => {}} onReset={() => {}} />}
@@ -349,23 +360,16 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
       <ReaderTools subject={subject} from={from} to={to} date={date} html={htmlBodyElement}
         text={email.body_text || ''} formatted={formatted}
         toggleFormat={email.body_html && email.body_text ? () => { dismissHighlight(highlight || ''); setViewMode(formatted ? 'text' : 'html'); } : undefined}
-        showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
+        images={formatted && /<img\b|style\s*=\s*["'][^"']*(?:url|image-set)\s*\(/i.test(email.body_html || '') ? images : undefined}
+        agent={<MessageAgent account={currentAccount.id} folder={currentFolder} uid={email.uid}
+          messageId={email.message_id} source={{ subject, from, date, text: email.body_text || htmlBodyElement?.innerText || '' }}
+          sender={email.from_address}
+          onReply={text => { setAgentReply(text); handleReply(); }}
+          onMoved={setMovedTo} />}
         reply={handleReply} forward={handleForward} />
       <div className="flex-1 overflow-y-auto min-h-0">
-        <header className="px-4 py-3">
-          <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{subject}</h2>
-          <details className="group mt-1 text-sm">
-            <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground" title="Message details">
-              <span className="min-w-0 truncate">{email.from_name || email.from_address || 'Unknown sender'}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 group-open:rotate-180" aria-hidden />
-              <span className="ml-auto shrink-0 text-xs">{date}</span>
-            </summary>
-            <div className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
-              <p>From: {from}</p>
-              {to && <p>To: {to}</p>}
-            </div>
-          </details>
-        </header>
+        <MessageHeader email={email} subject={subject} date={date} folder={currentFolder}
+          account={currentAccount.id} accountEmail={currentAccount.email_address} />
         {formatted ? (
           <div ref={setHtmlBodyElement} className="email-html-content"
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }} />
@@ -444,7 +448,8 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
       {/* Compose Email Dialog */}
       <SendMailDialog
         open={composeOpen}
-        onOpenChange={setComposeOpen}
+        onOpenChange={open => { setComposeOpen(open); if (!open) setAgentReply(''); }}
+        initialReply={agentReply}
         accountEmail={currentAccount?.email_address}
         mode={composeMode}
         originalEmail={email ? {

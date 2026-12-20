@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import React, { useState } from 'react';
 import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Ellipsis, Layers, Newspaper, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { groups, type Group, type InboxView, type Section } from './inbox';
 
@@ -10,26 +11,25 @@ const labels = { people: 'People', notifications: 'Notifications', newsletters: 
 const icons = { people: Users, notifications: Bell, newsletters: Newspaper };
 const accents = { people: 'text-primary', notifications: 'text-sky-600 dark:text-sky-400', newsletters: 'text-amber-700 dark:text-amber-400' };
 
-export function InboxSwitch({ view, choose }: { view: InboxView; choose: (view: InboxView) => void }) {
+export function InboxSwitch({ view, choose }: {
+  view: InboxView;
+  choose: (view: InboxView) => void;
+}) {
+  const focused = view === 'focus';
+  const Icon = focused ? Layers : Clock3;
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
-      <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
-        {(['classic', 'focus'] as const).map(mode => {
-          const Icon = mode === 'classic' ? Clock3 : Layers;
-          return (
-            <button type="button" key={mode} aria-pressed={mode === view} onClick={() => choose(mode)}
-              title={mode === 'classic' ? 'All inbox mail, newest first' : 'Group mail on this Mac without moving messages'}
-              className={'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring ' +
-                (mode === view ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-              <Icon aria-hidden className="h-4 w-4" />{mode === 'classic' ? 'Classic' : 'Focus'}
-            </button>
-          );
-        })}
-      </div>
-      <span className="ml-auto hidden whitespace-nowrap text-xs text-muted-foreground [@container(min-width:19rem)]:inline">
-        {view === 'classic' ? 'Newest first' : 'People first'}
-      </span>
-    </div>
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="size-8 p-0 text-muted-foreground aria-pressed:text-primary"
+      aria-label="Focus inbox"
+      aria-pressed={focused}
+      title={focused ? 'Focus · Switch to Classic for newest first' : 'Classic · Switch to Focus to group by type'}
+      onClick={() => choose(focused ? 'classic' : 'focus')}
+    >
+      <Icon aria-hidden />
+    </Button>
   );
 }
 

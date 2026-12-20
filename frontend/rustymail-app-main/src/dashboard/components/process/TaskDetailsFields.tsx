@@ -26,7 +26,7 @@ const TaskDetailsFields: React.FC<TaskDetailsFieldsProps> = ({ draft, onChange }
   const wrongEstimate = estimateProblem(draft.estimate);
   const Arrow = isOpen ? ChevronDown : ChevronRight;
   return (
-    <div className="space-y-2" data-testid="task-details">
+    <div className="space-y-2 [container-type:inline-size]" data-testid="task-details">
       <textarea
         className={`${FIELD} min-h-[3.5rem] py-1.5`}
         placeholder="Description (optional)"
@@ -36,11 +36,11 @@ const TaskDetailsFields: React.FC<TaskDetailsFieldsProps> = ({ draft, onChange }
       />
       <button type="button" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
         <Arrow className="h-3.5 w-3.5" />
-        More: planned day, flag, energy, estimate, tags, gain
+        More task details
       </button>
       {isOpen && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <label className={LABEL}>
+        <div className="grid grid-cols-2 gap-2 [@container(min-width:480px)]:grid-cols-4">
+          <label className={`${LABEL} col-span-2 [@container(min-width:480px)]:col-span-1`}>
             Planned for
             <input className={LINE} type="date" aria-label="Planned for" value={draft.plannedOn} onChange={(event) => set('plannedOn', event.target.value)} />
           </label>

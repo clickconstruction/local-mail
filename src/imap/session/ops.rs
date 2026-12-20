@@ -242,7 +242,7 @@ impl AsyncImapOps for AsyncImapSessionWrapper {
         Ok(results)
     }
 
-    async fn fetch_message_id(&self, uid: u32) -> Result<Option<String>, ImapError> {
+    async fn fetch_raw_headers(&self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
         let mut session_guard = self.session.lock().await;
         // BODY[HEADER], not ENVELOPE: the ENVELOPE parser rejects some real-world messages.
         let fetch_stream = session_guard
@@ -250,8 +250,14 @@ impl AsyncImapOps for AsyncImapSessionWrapper {
             .await
             .map_err(ImapError::from)?;
         let fetches: Vec<_> = fetch_stream.try_collect().await.map_err(ImapError::from)?;
-        Ok(fetches.iter().find_map(|fetch| {
-            let headers = mail_parser::MessageParser::default().parse(fetch.header()?)?;
+        Ok(fetches.iter().filter(|f| f.uid == Some(uid))
+            .find_map(|f| f.header().map(<[u8]>::to_vec)))
+    }
+
+    async fn fetch_message_id(&self, uid: u32) -> Result<Option<String>, ImapError> {
+        let raw = self.fetch_raw_headers(uid).await?;
+        Ok(raw.as_deref().and_then(|bytes| {
+            let headers = mail_parser::MessageParser::default().parse(bytes)?;
             headers.message_id().map(str::to_string)
         }))
     }

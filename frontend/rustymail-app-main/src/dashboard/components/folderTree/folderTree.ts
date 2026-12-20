@@ -87,3 +87,48 @@ export function visibleRows(nodes: FolderNode[], collapsed: ReadonlySet<string>,
     ...(collapsed.has(node.path) ? [] : visibleRows(node.children, collapsed, depth + 1)),
   ]);
 }
+
+// Use the actual mailbox path for all reads and syncs. Only the display name
+// is shortened. Ignore similarly named project subfolders and non-selectable groups.
+const SENT_NAMES = [
+  'Sent Items', 'Sent', 'INBOX.Sent', 'Sent Messages', 'Sent Mail',
+  '[Gmail]/Sent Mail', '[Google Mail]/Sent Mail', 'INBOX/Sent',
+  'INBOX.Sent Items', 'INBOX/Sent Items', 'INBOX.Sent Mail', 'INBOX/Sent Mail',
+];
+
+export function sentFolder(folders: { name: string; attributes?: string[] }[]): string | undefined {
+  const has = (folder: typeof folders[number], flag: string) =>
+    folder.attributes?.some(value => value.replace(/^\\/, '').toLowerCase() === flag);
+  const selectable = folders.filter(folder => !has(folder, 'noselect'));
+  const marked = selectable.find(folder => has(folder, 'sent'));
+  if (marked) return marked.name;
+  for (const name of SENT_NAMES) {
+    const match = selectable.find(folder => folder.name.toLowerCase() === name.toLowerCase());
+    if (match) return match.name;
+  }
+}
+
+// Lift an existing nested Sent mailbox, including its children, to the top
+// level. An empty path is a discovery button and must never reach the API.
+export function mailFolderTree(folders: FolderCount[], sentPath?: string): FolderNode[] {
+  const roots = folderTree(folders);
+  function detach(nodes: FolderNode[]): FolderNode | undefined {
+    for (const [index, node] of nodes.entries()) {
+      if (node.path === sentPath) return nodes.splice(index, 1)[0];
+      const nested = detach(node.children);
+      if (nested) {
+        node.unseenWithin -= nested.unseenWithin;
+        if (!node.isFolder && !node.children.length) nodes.splice(index, 1);
+        return nested;
+      }
+    }
+  }
+  const sent = detach(roots) ?? {
+    path: sentPath ?? '', isFolder: !!sentPath, unseen: 0, unseenWithin: 0, children: [],
+  };
+  const after = ['deleted', 'deleted items', 'drafts', 'inbox']
+    .map(name => roots.findIndex(node => node.label.toLowerCase() === name))
+    .find(index => index >= 0);
+  roots.splice((after ?? -1) + 1, 0, { ...sent, label: 'Sent' });
+  return roots;
+}

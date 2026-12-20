@@ -20,7 +20,16 @@ pub fn compose_message(
     account: &Account,
     request: &SendEmailRequest,
 ) -> Result<Message, SmtpError> {
+    compose_at(account, request, std::time::SystemTime::now())
+}
+
+pub fn compose_at(
+    account: &Account,
+    request: &SendEmailRequest,
+    date: std::time::SystemTime,
+) -> Result<Message, SmtpError> {
     let mut builder = Message::builder()
+        .date(date)
         .from(from_mailbox(account)?)
         .message_id(Some(new_message_id(&account.email_address)))
         .subject(&request.subject);

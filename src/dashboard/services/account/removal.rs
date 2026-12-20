@@ -28,7 +28,8 @@ impl AccountService {
         }
 
         let busy = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM outbox_queue WHERE account_email = ?1 AND status IN ('pending','sending'))
+            "SELECT EXISTS(SELECT 1 FROM outbox_queue WHERE account_email = ?1 AND status IN ('scheduled','pending','sending'))
+             OR EXISTS(SELECT 1 FROM delivery_connections WHERE account_email = ?1)
              OR EXISTS(SELECT 1 FROM background_jobs WHERE account_id = ?1 AND status = 'running')"
         ).bind(email).fetch_one(&mut *tx).await?;
         if busy {

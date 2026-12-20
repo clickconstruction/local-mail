@@ -110,6 +110,8 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/inbox/activity", web::get().to(handlers::inbox_activity))
         .route("/inbox/focus", web::post().to(handlers::focus_inbox))
+        .route("/emails/headers", web::post().to(handlers::message_headers))
+        .route("/emails/contact", web::post().to(handlers::contact_mail))
         .route("/emails", web::get().to(handlers::get_cached_emails))
         // Search over every folder and account
         .route("/search", web::get().to(handlers::search_mail))
@@ -118,7 +120,12 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::get().to(handlers::get_person_summary),
         )
         .route("/search/answer", web::get().to(handlers::answer_from_mail))
+        .route("/emails/delivery/{action}", web::post().to(handlers::delivery::dispatch))
         // SMTP email sending endpoint
+        .route("/emails/scheduled", web::post().to(handlers::schedule_email))
+        .route("/emails/scheduled", web::get().to(handlers::scheduled_mail))
+        .route("/emails/scheduled/{id}/awake", web::put().to(handlers::set_scheduled_awake))
+        .route("/emails/scheduled/{id}", web::delete().to(handlers::cancel_scheduled))
         .route("/emails/send", web::post().to(handlers::send_email))
         // Save a draft for the owner to review (sends nothing)
         .route("/emails/draft", web::post().to(handlers::save_draft))

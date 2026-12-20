@@ -24,6 +24,18 @@ bash macos/scripts/install-app.sh
 - Keeps everything it writes in `~/Library/Application Support/RustyMail`
   (`config/accounts.json`, `data/email_cache.db`, `logs/server.log`). A `.env` file put
   there is read by the server for any setting the app does not set itself.
+- In Mail, press **Control–Command–S (⌃⌘S)** or click the panel icon above the message list to hide or show the folder sidebar. When the sidebar is hidden, click the folder name above the list to choose another folder. The menu shows the folder total and, for partial downloads, how many messages are on this Mac. Your selection and column widths are remembered on this device. Double-click a divider to reset its width.
+- Click the sender’s name to see synced mail in **From me** (To or Cc in Sent) and **From them** for this account. Click a subject to preview the text or the envelope beside an address to start a new email. Expand **Message details** for individual recipients.
+- Click **Raw metadata** beside the date to request original headers from the mail server. To, Cc and Bcc appear above the original text. Select an address to see correspondence, or **+ more** to expand a long list. Saved details remain available offline. Bcc appears only when retained in this copy or in a matching Local Mail submission record. Reply All does not include Bcc.
+- In Compose, Reply or Forward, choose **Send later**, pick a preset or enter a local date and time, then click **Schedule send**. This saves a message in this Mac login’s local outbox. Keep Local Mail running on an awake, online Mac for timely delivery. If the Mac sleeps or the app quits, overdue messages enter the normal sending queue on resume. Network failures use the usual outbox retry policy.
+- For a scheduled email, turn on **Keep Mac awake** beside the chosen time or in **Outbox**. It is off by default. This prevents idle system sleep while that email waits or retries. The display can sleep. Leave the lid open and the Mac plugged in. Manual sleep, closing the lid or low battery can interrupt delivery. The request ends when all selected messages are accepted by the mail server, canceled, turned off or fail permanently. Quitting releases it. Reopening Local Mail restores it for selected messages still waiting.
+- To use an always-on sender, open **Developer → Accounts → Server** for the selected mailbox, or choose **This Mac** next to the send time. Pair a [Docker or Supabase server](../delivery/README.md) and select **Use for this email**. This sends the scheduled content, including Bcc, to that server. Your Mac does not send a second copy. Local delivery stays the default for new messages. Cloud subscriptions require a configured managed deployment.
+- **Outbox** appears above Sent while the current mailbox has scheduled, queued, sending or unresolved messages. With folders collapsed, use the folder menu or the Outbox shortcut beside Compose. Open the Outbox to see delivery status and destination. Provider acceptance clears an item from this list. A separate provider folder with mail in it stays accessible as IMAP Outbox while the local list is visible.
+- To change a scheduled message, open **Outbox**. Edit or reschedule before the due time, or choose **Cancel send** and confirm. The original time remains active until edits are saved. After handoff to the sending queue, you can no longer cancel. Check Sent before retrying any failed delivery. Scheduling in Process leaves the original message in the queue for review.
+- The button beside inbox search shows a clock for **Classic** (newest first) or purple layers for **Focus** (grouped by type). Click it to switch views. Local Mail remembers your choice on this device.
+- In Classic or Focus, **Delete (⌫)**, **Fn–Delete**, and the row’s trash can move mail to Trash. The server’s Trash folder takes priority. An unmarked Outlook **Deleted** folder also works. If detection fails, choose **Developer → Accounts → Trash folder** for that account. The choice stays in this dashboard on this Mac and applies to Mail and Process. A missing folder stops the move. Delete never falls back to Archive or permanent deletion.
+- **E** moves mail to a recognized Archive folder. **⌘Z** or **Undo** restores the last eligible move in the current folder. Undo requires a Message-ID. In Process, **⌘Z** also works alongside **Z**. A configured archive rule for Process suggestions still applies when accepting those suggestions.
+- For permanent deletion, double-click a message in Trash, choose **Delete permanently…** in the preview, and confirm. This action cannot be undone.
 - Select a message in Mail and click **Ask** beside search (⇧⌘K). Ask reads an
   excerpt of this message only. In Search it reads the first match from each of
   the top five conversations across accounts. Questions go to the selected local
@@ -34,6 +46,7 @@ bash macos/scripts/install-app.sh
   **Ask → Set up on this Mac** (or **On this Mac** in the menu). Choose an assistant model and click **Apply and Restart**.
   **Ask → Claude Code** opens the setup instructions. Opening these settings
   does not grant access or send mail. Messages Claude reads go to Anthropic.
+- **Ask → Codex setup** or **Connect → Codex setup** opens a prompt you can review and copy into a new Codex chat on this Mac. If Ask is configured, open its **Agent settings** first. Keep Local Mail running. The prompt uses the current login’s local MCP address and asks Codex to propose read-only search and message access with approval for each call. Copying the prompt grants no access. Keep the access key out of chat. Mail read through Codex may go to OpenAI.
 - Connect → Set up Claude Code opens Settings → Claude, where you can copy the one command that connects Claude Code to the server.
 - Process → Suggested moves (⇧⌘T) runs the bundled `rustymail-triage`: the report, Propose, and Apply Moves.
 - Outlook.com, Hotmail and Microsoft 365 accounts no longer accept a password; they
@@ -120,6 +133,13 @@ If Microsoft's page refuses the permissions, add them to the registration under
 
 ## Ask about an email
 
+Click **Agent** beside Forward or press **A** in the Mac reader. Type your instruction and press **Return** to submit. **Shift–Return** adds a line. Choose an agent in the dialog.
+
+- **Ollama** runs on this Mac. If needed, **Set up Ollama** opens Settings → Models. **Claude API** asks you to review each online request before sending it to Anthropic. For these two options, expand **Context** to inspect the subject, sender, date and first 5,000 characters of text. Attachments are excluded.
+- **Claude Code** and **Codex** use MCP. Select either to open its setup instructions. After setup, Return copies the task with the account, folder and message UID. Paste in your chosen app and review the lookup before approving it. That app can read the full cached message and may share it with Anthropic or OpenAI. The result appears in that app.
+
+Review the answer or proposed action. A reply opens an editable draft addressed to the sender. You send it yourself. Creating a linked task marks the email processed and syncs the task to Todo Tooling if connected. To move mail, choose an existing folder and confirm the move.
+
 In the Mac reader, open a message in Mail, Process or Search. Expand **Message actions**. Choose **Find a time**, **File a copy** (messages with attachments) or **Draft a task**. Add related mail by searching all synced accounts and choosing individual messages. Expand the numbered sources to review the excerpts. Each suggestion stays with that account, folder, message and action in the current dashboard session.
 
 - Local mode uses the Ollama chat model chosen in Settings → Models. **Enter manually** also works without a model.
@@ -187,6 +207,10 @@ and cached mail. Both choices persist across launches. Cancel leaves things as t
 
 ### Inbox views
 
+Connect, Developer and Sync sit at the bottom of the left sidebar. Sync opens a menu for the current folder or the whole account. During a download, hover over the spinner for progress. Select the connection icon beside the message count for IMAP details or to reconnect Outlook. The Mac status bar below summarizes all inboxes.
+
+In the inbox toolbar, select the clock for Classic or the stacked layers for Focus. Both buttons show their names on hover and when you widen the message list.
+
 With an account connected, Local Mail opens **Mail** even when downloads are
 paused. **Classic** lists the cached Inbox newest first. **Focus** uses local
 sender, reply and subject rules to show People first, then Notifications and
@@ -197,6 +221,8 @@ preferences (hashed keys) locally. Grouping does not move or mark messages.
 **Process** still offers one-at-a-time and batch decisions.
 
 ### Reading and printing mail
+
+In a formatted message, **Show images** remembers the sender’s email address across your mail accounts in this local dashboard. Remote images may reveal that you opened a message. Select the crossed-out picture (**Hide images**) to hide them now and forget that sender’s preference. If the sender address is missing or unclear, the choice applies only while viewing that message.
 
 In Mail and Process, use **Pop out** to keep a read-only copy of a message open while moving through the inbox. Each copy has its own **Keep on Top** checkbox. **Full screen** opens a separate reader that closes when you exit full screen. Both views use the displayed message without fetching remote images. Some images may appear as text labels.
 

@@ -26,6 +26,7 @@ const NOT_FOR_FILING: &[&str] = &[
     "sent messages",
     "drafts",
     "trash",
+    "deleted",
     "deleted items",
     "deleted messages",
     "bin",
@@ -67,8 +68,22 @@ pub fn trash_folder(folders: &[Folder]) -> Option<String> {
         SpecialFolder::Existing(path) => Some(path),
         SpecialFolder::Create(_) => TRASH_NAMES
             .iter()
-            .find_map(|name| folder_by_leaf(folders, name)),
+            .find_map(|name| folder_by_leaf(folders, name))
+            .or_else(|| outlook_deleted(folders)),
     }
+}
+
+// Some Outlook accounts expose an unmarked "Deleted". Never take an
+// arbitrary project subfolder, or guess between multiple possible matches.
+fn outlook_deleted(folders: &[Folder]) -> Option<String> {
+    let mut matches = folders.iter().flat_map(Folder::flatten).filter(|folder| {
+        folder.selectable
+            && ["Deleted", "INBOX.Deleted", "INBOX/Deleted"]
+                .iter()
+                .any(|path| folder.full_path.eq_ignore_ascii_case(path))
+    });
+    let first = matches.next()?;
+    matches.next().is_none().then(|| first.full_path.clone())
 }
 
 fn folder_by_leaf(folders: &[Folder], name: &str) -> Option<String> {

@@ -6,7 +6,7 @@
 // Run with: node --test src/dashboard/components/emailList/rowSelection.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME } from './rowSelection.ts';
+import { isTrashShortcut, emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME } from './rowSelection.ts';
 
 const classes = (isSelected: boolean) => emailRowClassName(isSelected).split(' ');
 
@@ -65,4 +65,15 @@ test('a row button the keyboard is on is marked with the theme ring', () => {
   const names = ROW_BUTTON_FOCUS_CLASS_NAME.split(' ');
   assert.ok(names.includes('focus-visible:ring-2'));
   assert.ok(names.includes('focus-visible:ring-ring'));
+});
+
+test('only unmodified Delete and Backspace move selected mail to Trash', () => {
+  const press = { key: 'Backspace', metaKey: false, altKey: false, ctrlKey: false, shiftKey: false,
+    repeat: false, isComposing: false, defaultPrevented: false };
+  assert.ok(isTrashShortcut(press));
+  assert.ok(isTrashShortcut({ ...press, key: 'Delete' }));
+  assert.equal(isTrashShortcut({ ...press, key: 'd' }), false);
+  for (const flag of ['metaKey', 'altKey', 'ctrlKey', 'shiftKey', 'repeat', 'isComposing', 'defaultPrevented']) {
+    assert.equal(isTrashShortcut({ ...press, [flag]: true }), false, flag);
+  }
 });

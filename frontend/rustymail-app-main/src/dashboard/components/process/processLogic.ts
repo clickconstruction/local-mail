@@ -11,45 +11,100 @@ import type { MirrorStatus, Outcome, QueueItem } from './processTypes';
 export type ProcessAction =
   | 'accept'
   | 'respond'
+  | 'replyAll'
   | 'delegate'
   | 'defer'
   | 'file'
   | 'forward'
   | 'trash'
   | 'skip'
+  | 'archive'
   | 'undo';
 
-// One key per decision. Letters work in either case.
-export const ACTION_KEYS: Record<string, ProcessAction> = {
+// Process uses Spark Desktop's keys where the action exists. Keep the older
+// Skip and Trash keys as aliases. Shift, not Caps Lock, selects sender-only Reply.
+const ACTION_KEYS: Record<string, ProcessAction> = {
   enter: 'accept',
-  r: 'respond',
+  r: 'replyAll',
   d: 'delegate',
   t: 'defer',
-  f: 'file',
-  g: 'forward',
+  m: 'file',
+  f: 'forward',
+  backspace: 'trash',
+  delete: 'trash',
   '#': 'trash',
+  arrowright: 'skip',
   s: 'skip',
+  e: 'archive',
   z: 'undo',
 };
 
-export function actionForKey(key: string): ProcessAction | null {
-  return ACTION_KEYS[key.toLowerCase()] ?? null;
+type Modifiers = Partial<Pick<KeyboardEvent, 'metaKey' | 'altKey' | 'ctrlKey' | 'shiftKey'>>;
+
+export function actionForKey(key: string, modifiers: Modifiers = {}): ProcessAction | null {
+  const name = key.toLowerCase();
+  if (modifiers.ctrlKey || modifiers.altKey) return null;
+  if (modifiers.metaKey && !modifiers.shiftKey && name === 'z') return 'undo';
+  if (modifiers.metaKey) return modifiers.shiftKey && name === 'm' ? 'file' : null;
+  if (name === 'e' && modifiers.shiftKey) return null;
+  if (name === 'r' && modifiers.shiftKey) return 'respond';
+  // Leave modified navigation and deletion to the system.
+  if (modifiers.shiftKey && name.length > 1) return null;
+  return Object.prototype.hasOwnProperty.call(ACTION_KEYS, name) ? ACTION_KEYS[name] : null;
 }
 
-// The key shown on an action's button.
+const KEY_NAMES: Record<string, string> = { enter: 'Enter', backspace: '⌫', arrowright: '→' };
+
 export function keyForAction(action: ProcessAction): string {
-  const key = Object.keys(ACTION_KEYS).find((candidate) => ACTION_KEYS[candidate] === action) ?? '';
-  return key === 'enter' ? 'Enter' : key.toUpperCase();
+  if (action === 'respond') return '⇧R';
+  const key = Object.keys(ACTION_KEYS).find(candidate => ACTION_KEYS[candidate] === action) ?? '';
+  return KEY_NAMES[key] ?? key.toUpperCase();
 }
 
-export const OUTCOME_LABELS: Record<Outcome, string> = {
+export function shortcutHint(action: ProcessAction): string {
+  switch (action) {
+    case 'file': return 'M or ⌘⇧M';
+    case 'respond': return '⇧R, sender only';
+    case 'trash': return 'Delete or #';
+    case 'skip': return '→ or S';
+    default: return keyForAction(action);
+  }
+}
+
+export const OUTCOME_LABELS: Record<Outcome | 'replyAll', string> = {
   file: 'File',
-  respond: 'Respond',
+  respond: 'Reply',
+  replyAll: 'Reply All',
   defer: 'Defer to a task',
   delegate: 'Delegate',
   forward: 'Forward',
   trash: 'Delete',
 };
+
+// Cached envelopes contain bare addresses. To takes precedence over Cc.
+// Never infer a group from the preview or copy a blind recipient.
+export function replyAllRecipients(
+  account: string,
+  sender: string | null,
+  envelope: { to_addresses: string[]; cc_addresses?: string[] }
+): { to: string[]; cc: string[] } | null {
+  if (!account?.trim() || !sender?.trim() || !Array.isArray(envelope.to_addresses)
+    || !Array.isArray(envelope.cc_addresses)) return null;
+  const seen = new Set([account.trim().toLowerCase()]);
+  const unique = (addresses: string[]) => addresses.map(address => address.trim()).filter(address => {
+    const key = address.toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const addresses = [sender, ...envelope.to_addresses, ...envelope.cc_addresses];
+  if (addresses.some(address => typeof address !== 'string' || /[,;\r\n]/.test(address))) return null;
+  const to = unique([sender, ...envelope.to_addresses]);
+  const cc = unique(envelope.cc_addresses);
+  // A message sent by this account might have only a Cc recipient left.
+  if (!to.length && cc.length) to.push(cc.shift()!);
+  return to.length ? { to, cc } : null;
+}
 
 // The empty choice keeps Delete. An archive destination is always chosen by
 // the owner, never inferred from a provider or folder name.
@@ -139,4 +194,14 @@ export function dueLabel(dueOn: string | null, today: string): DueLabel | null {
   if (days === 0) return { text: 'Due today', isOverdue: false };
   if (days === 1) return { text: 'Due tomorrow', isOverdue: false };
   return { text: `Due in ${days} days`, isOverdue: false };
+}
+
+// The upper limit is the original full-size panel. Editors temporarily need
+// more room than action icons, without overwriting the user's saved width.
+export const PROCESS_WIDTH = { min: 56, initial: 196, editor: 218, max: 246 };
+
+export function processWidth(value: number, editing = false) {
+  const { min, initial, editor, max } = PROCESS_WIDTH;
+  const width = Number.isFinite(value) ? Math.round(value) : initial;
+  return Math.max(editing ? editor : min, Math.min(max, width));
 }

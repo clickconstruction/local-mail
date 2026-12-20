@@ -30,11 +30,13 @@ interface EmailRowsProps {
   pageSize: number;
   /** UID of the mail open in the reading pane; its row stays highlighted. */
   selectedUid?: number;
+  selectedRow: React.Ref<HTMLDivElement>;
   onEmailSelect?: (context: EmailContext | undefined) => void;
   setSelectedEmail: (email: Email | null) => void;
   currentFolder: string;
+  sent: boolean;
   handleMoveClick: (email: Email, event: React.MouseEvent) => void;
-  handleDeleteEmail: (email: Email, event: React.MouseEvent) => void;
+  handleDeleteEmail: (email: Email) => void;
 }
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
@@ -43,9 +45,11 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   currentPage,
   pageSize,
   selectedUid,
+  selectedRow,
   onEmailSelect,
   setSelectedEmail,
   currentFolder,
+  sent,
   handleMoveClick,
   handleDeleteEmail,
 }) => {
@@ -57,6 +61,8 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
     // One click shows the mail in the reading pane; a double click opens its preview.
     <div
       key={email.id}
+      ref={isSelected ? selectedRow : undefined}
+      aria-keyshortcuts={isSelected ? 'Backspace Delete' : undefined}
       className={emailRowClassName(isSelected)}
       aria-current={isSelected ? 'true' : undefined}
       onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
@@ -68,7 +74,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
         <span className="flex-1 min-w-0 truncate text-sm font-semibold">
-          {(currentFolder === 'INBOX.Sent' || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
+          {(sent || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
             ? (email.to_addresses && email.to_addresses.length > 0
                 ? email.to_addresses.join(', ')
                 : 'No recipients')
@@ -97,9 +103,10 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
             <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </button>
           <button
-            onClick={(e) => handleDeleteEmail(email, e)}
+            onClick={e => { e.stopPropagation(); handleDeleteEmail(email); }}
+            onDoubleClick={e => e.stopPropagation()}
             className={`hover:bg-red-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
-            title="Delete email"
+            title="Move to Trash"
           >
             <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
           </button>

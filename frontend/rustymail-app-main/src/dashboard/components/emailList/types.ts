@@ -5,6 +5,7 @@
 
 // Types shared by the email list and its parts.
 
+import type { FolderControl } from './FolderLayoutButton';
 import type { Section } from './inbox';
 
 export interface Email {
@@ -25,6 +26,7 @@ export interface Email {
 }
 
 export interface EmailListResponse {
+  filtered?: boolean;
   sections?: Section[];
   emails: Email[];
   folder: string;
@@ -32,6 +34,7 @@ export interface EmailListResponse {
 }
 
 export interface CachedFolderDetail {
+  attributes?: string[];
   name: string;
   total_messages: number;
   unseen_messages: number;
@@ -40,6 +43,7 @@ export interface CachedFolderDetail {
 }
 
 export interface CachedFoldersResponse {
+  sentPath?: string;
   account_id: string;
   folders: string[];
   folder_details: CachedFolderDetail[];
@@ -56,6 +60,8 @@ export interface EmailContext {
 }
 
 export interface EmailListProps {
+  syncSlot?: HTMLDivElement | null;
+  folderControl?: FolderControl;
   currentFolder: string;
   setCurrentFolder: (folder: string) => void;
   onEmailSelect?: (context: EmailContext | undefined) => void;

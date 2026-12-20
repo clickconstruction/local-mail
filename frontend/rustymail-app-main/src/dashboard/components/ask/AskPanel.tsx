@@ -6,6 +6,7 @@ import { ArrowUp, Settings2, Sparkles, X } from 'lucide-react';
 import { mailActions, openNativeTool } from '../nativeToolActions';
 import { answerParts } from '../search/answerText';
 import { mailPrompt, type AskSource } from './mailQuestion';
+import { CodexSetup } from './CodexSetup';
 import './AskPanel.css';
 
 interface Props {
@@ -88,8 +89,9 @@ export default function AskPanel({ scope, sources, onSource, onReset, onClose }:
               {configured ? 'Local model settings' : 'Set up on this Mac'}
             </button>
             <button className="ask-link" onClick={() => void openNativeTool('setupClaude')}>Claude Code setup</button>
+            <CodexSetup className="ask-link" />
           </div>
-          <p className="text-xs text-muted-foreground">Claude Code is optional. Mail it reads goes to Anthropic.</p>
+          <p className="text-xs text-muted-foreground">Mail read by Claude Code goes to Anthropic. Mail read by Codex may go to OpenAI.</p>
         </>
       ) : !sources.length ? <p>Select a message or search for mail to ask a question.</p> : (
         <>

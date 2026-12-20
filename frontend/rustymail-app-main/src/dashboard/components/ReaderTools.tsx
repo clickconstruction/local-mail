@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, type LucideIcon } from 'lucide-react';
+import { AppWindow, Code, FileText, Forward, Image, ImageOff, Maximize, Printer, Reply, type LucideIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 type Mode = 'window' | 'fullscreen' | 'print';
@@ -17,7 +17,8 @@ interface Props {
   text: string;
   formatted: boolean;
   toggleFormat?: () => void;
-  showImages?: () => void;
+  images?: { visible: boolean; toggle: () => void; sender: string | null };
+  agent: React.ReactNode;
   reply: () => void;
   forward: () => void;
 }
@@ -50,11 +51,11 @@ function snapshot(body: HTMLElement) {
   return copy.innerHTML;
 }
 
-function Tool({ label, icon: Icon, run, disabled, always = false }: {
-  label: string; icon: LucideIcon; run: () => void; disabled?: boolean; always?: boolean;
+function Tool({ label, icon: Icon, run, disabled, always = false, hint }: {
+  label: string; icon: LucideIcon; run: () => void; disabled?: boolean; always?: boolean; hint?: string;
 }) {
   return (
-    <button type="button" title={label} aria-label={label} onClick={run} disabled={disabled}
+    <button type="button" title={hint ? `${label} · ${hint}` : label} aria-label={label} aria-description={hint} onClick={run} disabled={disabled}
       className="reader-tool inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
       <Icon aria-hidden className="h-4 w-4 shrink-0" />
       <span className={always ? 'reader-action-name' : 'reader-tool-name'}>{label}</span>
@@ -103,8 +104,14 @@ export default function ReaderTools(props: Props) {
     <div role="group" aria-label="Message actions" ref={tools} className="reader-tools flex shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1.5">
       <Tool icon={Reply} label="Reply" run={props.reply} />
       <Tool icon={Forward} label="Forward" run={props.forward} />
+      {bridge && props.agent}
       {props.toggleFormat && <Tool icon={props.formatted ? FileText : Code} label={props.formatted ? 'Plain text' : 'HTML'} run={props.toggleFormat} />}
-      {props.showImages && <Tool icon={Image} label="Show images" run={props.showImages} />}
+      {props.images && (
+        <Tool icon={props.images.visible ? ImageOff : Image}
+          label={props.images.visible ? 'Hide images' : 'Show images'}
+          hint={props.images.sender ? `For ${props.images.sender} across all mail accounts` : 'For this message only'}
+          run={props.images.toggle} />
+      )}
       {bridge && <>
         <span className="flex-1" />
         <Tool icon={AppWindow} label="Pop out" run={() => open('window')} disabled={disabled} always />

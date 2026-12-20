@@ -10,7 +10,7 @@ import { API_BASE_URL } from '../../config/api';
 import { useToast } from '../../hooks/use-toast';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 import { StoredMailSummary } from './syncMenu/StoredMailSummary';
-import { RefreshCw, AlertTriangle, ChevronDown, FolderSync } from 'lucide-react';
+import { RefreshCw, AlertTriangle, FolderSync } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,21 +32,19 @@ import {
 import { authFetch } from '../api/authFetch';
 import { useNow } from '@/hooks/useNow';
 
-// The progress bar needs 150px, which the mail list's toolbar does not have when the
-// list is dragged to its narrowest. It shows from 23rem (368px: the toolbar inside its
-// padding, which is what a container query measures); below that the spinner and the
-// numbers stand alone, in no more room than the idle button takes.
-const SYNC_PROGRESS_WIDTH = '[@container(min-width:23rem)]:min-w-[150px]';
-const SYNC_PROGRESS_BAR_ROOMY_ONLY = 'hidden [@container(min-width:23rem)]:block';
+// Keep the spinner and its counts tooltip available even in the narrowest list.
+const SYNC_PROGRESS_WIDTH = 'w-[26px] [@container(min-width:19rem)]:w-8 [@container(min-width:31rem)]:w-28 [@container(min-width:34rem)]:w-[150px]';
+const SYNC_PROGRESS_BAR_ROOMY_ONLY = 'hidden [@container(min-width:34rem)]:block';
 
 interface SyncStatusPanelProps {
+  inRail?: boolean;
   accountId: string | undefined;
   folder: string;
   folderLastSync?: string | null;
   onSyncComplete?: () => void;
 }
 
-export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncComplete }: SyncStatusPanelProps) {
+export function SyncStatusPanel({ inRail, accountId, folder, folderLastSync, onSyncComplete }: SyncStatusPanelProps) {
   const { toast } = useToast();
   const now = useNow();
   const { isSyncing, emailsSynced, emailsTotal, lastSync, error, startPolling } =
@@ -119,18 +117,33 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
     }
   };
 
-  // While syncing, show inline progress bar (no dropdown needed)
+  if (isSyncing && inRail) {
+    const progress = emailsSynced.toLocaleString() + ' / ' + emailsTotal.toLocaleString();
+    return (
+      <div data-syncing role="progressbar" tabIndex={0} aria-label="Syncing mail"
+        aria-valuenow={progressPercent} aria-valuetext={progress}
+        title={`Syncing ${folder} · ${progress}`}
+        className="flex h-9 flex-col items-center justify-center text-primary">
+        <RefreshCw aria-hidden className="size-4 motion-safe:animate-spin" />
+        {emailsTotal > 0 && <span className="text-[10px] leading-3 tabular-nums">{progressPercent}%</span>}
+      </div>
+    );
+  }
+
+  // Layouts without a rail keep progress in the message list.
   if (isSyncing) {
     return (
-      <div data-syncing className={`flex items-center gap-2 ${SYNC_PROGRESS_WIDTH}`}>
+      <div data-syncing role="progressbar" aria-label="Syncing mail" aria-valuenow={progressPercent} title={`Syncing ${emailsSynced} / ${emailsTotal}`} className={`flex items-center justify-center gap-1 ${SYNC_PROGRESS_WIDTH}`}>
         <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500 shrink-0" />
         <Progress value={progressPercent} className={`${SYNC_PROGRESS_BAR_ROOMY_ONLY} h-2 flex-1`} />
-        <span className="text-xs text-muted-foreground whitespace-nowrap [@container(max-width:18rem)]:max-w-14 truncate">
+        <span className="text-xs text-muted-foreground whitespace-nowrap hidden truncate [@container(min-width:31rem)]:inline">
           {emailsSynced.toLocaleString()} / {emailsTotal.toLocaleString()}
         </span>
       </div>
     );
   }
+
+  const syncTitle = ['Sync mail', folder, error ? 'Sync error' : 'Last sync ' + formatLastSync(effectiveLastSync)].join(' · ');
 
   // When idle, show compact dropdown trigger with sync actions inside
   return (
@@ -138,19 +151,22 @@ export function SyncStatusPanel({ accountId, folder, folderLastSync, onSyncCompl
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="h-8 text-xs gap-1 px-2"
-            title={'Sync mail · Last sync ' + formatLastSync(effectiveLastSync)}
-            aria-label={'Sync mail · Last sync ' + formatLastSync(effectiveLastSync)}
+            className={inRail
+              ? 'h-9 w-full p-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground [&_svg]:size-[18px]'
+              : 'h-8 w-[26px] gap-1 p-0 text-xs text-muted-foreground [@container(min-width:19rem)]:w-8 [@container(min-width:31rem)]:w-auto [@container(min-width:31rem)]:px-1.5'}
+            title={syncTitle}
+            aria-label={syncTitle}
             disabled={triggering}
           >
-            <RefreshCw className={`h-3 w-3 ${triggering ? 'animate-spin' : ''}`} />
-            <span className="hidden [@container(min-width:22rem)]:inline">{formatLastSync(effectiveLastSync)}</span>
-            <ChevronDown className="h-3 w-3 opacity-50" />
+            {error && !triggering
+              ? <AlertTriangle aria-hidden className="text-amber-600 dark:text-amber-400" />
+              : <RefreshCw aria-hidden className={triggering ? 'motion-safe:animate-spin' : undefined} />}
+            {!inRail && <span className="hidden [@container(min-width:31rem)]:inline">{formatLastSync(effectiveLastSync)}</span>}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuContent side={inRail ? "right" : "bottom"} align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Last synced: {formatLastSync(effectiveLastSync)}
             {error && <span className="text-destructive ml-1">(error)</span>}

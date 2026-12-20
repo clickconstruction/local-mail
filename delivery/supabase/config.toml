@@ -1,0 +1,5 @@
+project_id = "local-mail-delivery"
+
+[functions.delivery]
+# The handler authenticates device tokens, OAuth state and the cron secret itself.
+verify_jwt = false

@@ -67,6 +67,9 @@ const Dashboard: React.FC = () => {
   // Get account context
   const { refreshAccounts, currentAccount, loading: accountsLoading, accounts, switchAccount } = useAccount();
 
+  // Keep Sync bound to the open mail list, even when the user changes screens.
+  const [syncSlot, setSyncSlot] = useState<HTMLDivElement | null>(null);
+
   // Active tab state
   // Returning from OAuth sign-in (?oauth=...) opens the Accounts tab, and so does
   // ?tab=accounts, which a fresh install with no account yet is sent to.
@@ -226,16 +229,13 @@ const Dashboard: React.FC = () => {
   const {
     emailTopHeight,
     isResizingEmail,
-    emailListWidth,
-    isResizingEmailTop,
     isResizingSystem,
     emailBottomChatbotWidth,
     isResizingEmailBottom,
     handleEmailResizeStart,
-    handleEmailTopResizeStart,
     handleSystemResizeStart,
     handleEmailBottomResizeStart,
-  } = useDashboardResizers(initialEmailListWidth(layout));
+  } = useDashboardResizers();
 
   const showDeveloperToolbar = railShown && isDeveloperTab(activeTab);
   const openNewAccount = () => {
@@ -278,7 +278,7 @@ const Dashboard: React.FC = () => {
       />
 
       <div className="flex flex-1 min-h-0">
-      {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
+      {railShown && <Rail syncRef={setSyncSlot} activeTab={activeTab} onTabChosen={setActiveTab} />}
       <div
         className={'flex-1 flex flex-col h-full min-h-0 min-w-0 ' +
           (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' :
@@ -288,7 +288,7 @@ const Dashboard: React.FC = () => {
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
           {!railShown && <DashboardTabList tabs={dashboardTabs(layout)} />}
           {showDeveloperToolbar && (
-            <DeveloperToolbar onAddAccount={activeTab === ACCOUNTS_TAB && !accountsLoading ? openNewAccount : undefined} />
+            <DeveloperToolbar account={currentAccount?.email_address} onAddAccount={activeTab === ACCOUNTS_TAB && !accountsLoading ? openNewAccount : undefined} />
           )}
 
           {/* Working through the inbox, the two lists it fills, and the apps connected */}
@@ -304,11 +304,10 @@ const Dashboard: React.FC = () => {
           {/* Email Tab */}
           <TabsContent value={EMAIL_TAB} forceMount={keepMounted} className="flex-1 flex flex-col min-h-0 mt-0 data-[state=inactive]:hidden" data-testid="email-tab-container">
             <MailPanes
+              syncSlot={syncSlot}
               onCloseAsk={askOpen && activeTab === EMAIL_TAB ? closeAsk : undefined}
               heightPercent={assistantOnEmailTab ? emailTopHeight : FULL_HEIGHT_PERCENT}
-              listWidthPercent={emailListWidth}
-              isResizing={isResizingEmailTop}
-              onResizeStart={handleEmailTopResizeStart}
+              listWidthPercent={initialEmailListWidth(layout)}
               currentFolder={currentFolder}
               setCurrentFolder={setCurrentFolder}
               selectedEmailContext={selectedEmailContext}

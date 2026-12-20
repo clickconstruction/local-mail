@@ -177,6 +177,13 @@ export function sanitizeEmailHtml(html: string, options: SanitizeEmailOptions): 
     if (node instanceof Element) {
       revealHiddenText(node);
       neutralizeContrastAttrs(node);
+      // Newsletters can load pictures through inline CSS even without an img tag.
+      if (!showImages && node instanceof HTMLElement && node.hasAttribute('style')) {
+        const style = node.style;
+        for (const property of Array.from(style)) {
+          if (/(?:url|image-set)\s*\(/i.test(style.getPropertyValue(property))) style.removeProperty(property);
+        }
+      }
     }
   });
 

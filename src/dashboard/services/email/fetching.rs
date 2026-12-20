@@ -8,6 +8,16 @@
 use super::*;
 
 impl EmailService {
+    pub async fn message_headers(
+        &self, account_id: &str, folder: &str, uid: u32,
+    ) -> Result<Option<Vec<u8>>, EmailServiceError> {
+        use crate::imap::session::AsyncImapOps;
+        let client = self.open_folder_for_account(folder, account_id, "message headers").await?;
+        let result = client.session().fetch_raw_headers(uid).await;
+        Self::logout_session(&client).await;
+        Ok(result?)
+    }
+
     /// Search for emails in a specific folder for a specific account
     pub async fn search_emails_for_account(
         &self,

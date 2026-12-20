@@ -99,8 +99,6 @@ export function keepsMailTabsMounted(layout: DashboardLayout): boolean {
 }
 
 const FOUR_PANE_EMAIL_LIST_WIDTH = 50;
-// The smallest share at which the list's toolbar has room for the mail count and the
-// word "Compose" in a 1280-wide window (it shows them from 30.5rem, see EmailList.tsx).
 const MAIL_FIRST_EMAIL_LIST_WIDTH = 44;
 
 // The mail list's share of the width, in percent, before anyone drags the splitter.
@@ -108,4 +106,32 @@ const MAIL_FIRST_EMAIL_LIST_WIDTH = 44;
 export function initialEmailListWidth(layout: DashboardLayout): number {
   if (usesRail(layout)) return 35;
   return layout === 'four-pane' ? FOUR_PANE_EMAIL_LIST_WIDTH : MAIL_FIRST_EMAIL_LIST_WIDTH;
+}
+
+export type FolderLayout = 'sidebar' | 'header';
+
+export function parseFolderLayout(value: string | null): FolderLayout {
+  // The retired 'both' layout already had an open sidebar. Keep it visible.
+  return value === 'header' ? 'header' : 'sidebar';
+}
+
+// Sizes in CSS pixels. The reader takes the remaining space. A smaller window
+// limits the displayed widths without discarding the saved preferences.
+export const FOLDER_WIDTH = { min: 84, initial: 96, max: 320 };
+export const LIST_MIN = 264;
+const READER_MIN = 300;
+
+export function mailPaneWidths(
+  total: number, hasFolders: boolean, listPercent: number, folderPreference?: number, listPreference?: number, collapsed = false,
+) {
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(value)));
+  const folderMax = clamp(total - LIST_MIN - READER_MIN, FOLDER_WIDTH.min, FOLDER_WIDTH.max);
+  const treeWidth = hasFolders ? clamp(folderPreference ?? FOLDER_WIDTH.initial, FOLDER_WIDTH.min, folderMax) : 0;
+  const folders = collapsed ? 0 : treeWidth;
+  const listMax = Math.max(LIST_MIN, Math.min(Math.floor((total - folders) * 0.7), total - folders - READER_MIN));
+  // Base the default on the window, so moving the first divider doesn't also
+  // change the user's list width unless space is tight.
+  const defaultList = (total - (hasFolders ? FOLDER_WIDTH.initial : 0)) * listPercent / 100;
+  const list = clamp(listPreference ?? defaultList, LIST_MIN, listMax);
+  return { folders, folderMax, treeWidth, list, listMax };
 }

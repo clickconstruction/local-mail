@@ -74,6 +74,10 @@ pub trait AsyncImapOps: Send + Sync + Debug {
             "fetch_flag_changes is not supported by this session".to_string(),
         ))
     }
+    /// Read the original header block without setting the Seen flag.
+    async fn fetch_raw_headers(&self, _uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
+        Ok(None)
+    }
     /// Fetch only the Message-ID for a UID (lightweight, no body download).
     async fn fetch_message_id(&self, _uid: u32) -> Result<Option<String>, ImapError> {
         Ok(None)

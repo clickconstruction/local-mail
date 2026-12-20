@@ -1,0 +1,39 @@
+/* Copyright (c) 2025 TexasFortress.AI */
+/* This Source Code Form is subject to the terms of the Mozilla Public */
+/* License, v. 2.0. If a copy of the MPL was not distributed with this */
+/* file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The divider overlays the seam, with a wider hit area than the visible rule. */
+.pane-divider {
+  position: relative;
+  flex: 0 0 12px;
+  margin-inline: -6px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.pane-divider::before,
+.pane-divider::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 1px;
+  background: hsl(var(--border));
+}
+.pane-divider::after {
+  inset-block: calc(50% - 14px);
+  margin-left: -1px;
+  width: 3px;
+  border-radius: 4px;
+  background: hsl(var(--muted-foreground) / .55);
+}
+.pane-divider:is(:hover, :focus-visible, [data-dragging="true"])::before {
+  background: hsl(var(--primary) / .55);
+  width: 2px;
+}
+.pane-divider:is(:hover, :focus-visible, [data-dragging="true"])::after {
+  background: hsl(var(--primary));
+}

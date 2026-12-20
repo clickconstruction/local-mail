@@ -10,6 +10,7 @@ import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { mailActions } from '../nativeToolActions';
 import { sharing } from '../accountSharing';
 import { toast } from '@/hooks/use-toast';
+import { DeliveryServer } from '../scheduling/DeliveryServer';
 import { Plus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DEVELOPER_TABS, type DashboardTab } from './dashboardLayout';
@@ -35,7 +36,7 @@ const DashboardTabList: React.FC<DashboardTabListProps> = ({ tabs }) => (
 );
 
 // Keep actions outside the tablist so the arrow keys only cycle through tabs.
-export function DeveloperToolbar({ onAddAccount }: { onAddAccount?: () => void }) {
+export function DeveloperToolbar({ onAddAccount, account }: { onAddAccount?: () => void; account?: string }) {
   return (
     <div className="mb-2 flex h-9 shrink-0 items-center justify-between gap-2 border-b">
       <TabsList
@@ -56,6 +57,7 @@ export function DeveloperToolbar({ onAddAccount }: { onAddAccount?: () => void }
           </TabsTrigger>
         ))}
       </TabsList>
+      {onAddAccount && account && <DeliveryServer key={account} account={account} />}
       {onAddAccount && mailActions() && (
         <Button className="ml-auto h-7 shrink-0 gap-1 px-2 text-[13px]" size="sm" variant="ghost"
           onClick={() => void sharing({ op: 'accountSharing', action: 'settings' }).catch(() =>

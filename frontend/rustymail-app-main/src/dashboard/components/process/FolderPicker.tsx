@@ -37,7 +37,7 @@ interface FolderPickerProps {
   focusFinder?: boolean;
 }
 
-const ROW = 'flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-sm';
+const ROW = 'flex w-full min-w-0 items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-sm';
 const rowClass = (isPicked: boolean) =>
   `${ROW} ${isPicked ? 'border-primary/50 bg-primary/10' : 'border-border hover:bg-muted/50'}`;
 
@@ -75,7 +75,7 @@ const FolderPicker: React.FC<FolderPickerProps> = ({
           >
             <Folder className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0">
-              <span className="block truncate font-medium">{suggestion.folder}</span>
+              <span className="block font-medium [overflow-wrap:anywhere]">{suggestion.folder}</span>
               <span className="block text-xs text-muted-foreground">{suggestion.reason}</span>
             </span>
           </button>
@@ -97,7 +97,7 @@ const FolderPicker: React.FC<FolderPickerProps> = ({
         onChange={(event) => setTyped(event.target.value)}
         onKeyDown={takeBestMatch}
         autoFocus={focusFinder}
-        placeholder="Another folder: type part of its name"
+        placeholder="Find a folder…"
         aria-label="Find another folder"
         className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />

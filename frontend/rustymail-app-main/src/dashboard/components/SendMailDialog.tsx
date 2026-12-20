@@ -18,7 +18,14 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
 import { useToast } from '../../components/ui/use-toast';
-import { Loader2, Send, Sparkles } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { DeliveryServer } from './scheduling/DeliveryServer';
+import { names, type Connection } from './scheduling/server';
+import { KeepAwakeButton } from './scheduling/KeepAwakeButton';
+import { scheduleEmail, scheduleKey, type ScheduledMessage } from './scheduling/api';
+import { displayTime, localInput, validateTime } from './scheduling/times';
+import SendLater from './scheduling/SendLater';
+import { CalendarClock, Loader2, Send, Sparkles } from 'lucide-react';
 
 interface SendMailDialogProps {
   open: boolean;
@@ -26,6 +33,8 @@ interface SendMailDialogProps {
   accountEmail?: string;
   onSuccess?: () => void;
   mode?: 'compose' | 'reply' | 'forward';
+  initialReply?: string;
+  replyAll?: { to: string[]; cc: string[] };
   originalEmail?: {
     subject: string | null;
     from_address: string | null;
@@ -40,6 +49,8 @@ interface SendMailDialogProps {
   };
   // Who a forward goes to, when that is already known.
   forwardTo?: string;
+  composeTo?: string;
+  scheduled?: ScheduledMessage;
 }
 
 export function SendMailDialog({
@@ -48,11 +59,23 @@ export function SendMailDialog({
   accountEmail,
   onSuccess,
   mode = 'compose',
+  replyAll,
+  initialReply,
   originalEmail,
   emailContext,
   forwardTo,
+  composeTo,
+  scheduled,
 }: SendMailDialogProps) {
   const { toast } = useToast();
+  const client = useQueryClient();
+  const [server, setServer] = useState<Connection>();
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [keepAwake, setKeepAwake] = useState(false);
+  const [when, setWhen] = useState('');
+  const [scheduleError, setScheduleError] = useState('');
+  const requestId = useRef('');
+  const submitting = useRef(false);
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [aiInstructions, setAiInstructions] = useState('');
@@ -74,22 +97,34 @@ export function SendMailDialog({
   // Prefill the form each time the dialog opens, from the mode and the
   // original email. React recommends adjusting state during render for this
   // instead of in an effect.
-  const fetchesReplyInstructions = mode === 'reply' && !!originalEmail && !!emailContext;
+  const fetchesReplyInstructions = !initialReply && mode === 'reply' && !!originalEmail && !!emailContext;
   const [openSeen, setOpenSeen] = useState(false);
   if (openSeen !== open) {
     setOpenSeen(open);
     if (open) {
-      if (originalEmail) {
+      setUnconfirmed(false);
+      setServer(scheduled?.server);
+      setKeepAwake(!!scheduled?.keep_awake);
+      setWhen(scheduled ? localInput(new Date(scheduled.at)) : '');
+      setScheduleError('');
+      setCcInput('');
+      setBccInput('');
+      if (scheduled) {
+        setToInput(scheduled.message.to.join(', '));
+        setCcInput(scheduled.message.cc?.join(', ') ?? '');
+        setBccInput(scheduled.message.bcc?.join(', ') ?? '');
+        setFormData(scheduled.message);
+      } else if (originalEmail) {
         if (mode === 'reply') {
-          // Reply: Set TO to original sender
-          setToInput(originalEmail.from_address || '');
+          setToInput(replyAll ? replyAll.to.join(', ') : originalEmail.from_address || '');
+          setCcInput(replyAll?.cc.join(', ') ?? '');
           // Prefix subject with Re: if not already present
           const subject = originalEmail.subject || '';
           const newSubject = subject.toLowerCase().startsWith('re:') ? subject : `Re: ${subject}`;
           setFormData(prev => ({
             ...prev,
             subject: newSubject,
-            body: `\n\n-------- Original Message --------\nFrom: ${originalEmail.from_name || originalEmail.from_address || 'Unknown'}\nSubject: ${originalEmail.subject || '(No subject)'}\n\n${originalEmail.body_text || ''}`
+            body: `${initialReply || ''}\n\n-------- Original Message --------\nFrom: ${originalEmail.from_name || originalEmail.from_address || 'Unknown'}\nSubject: ${originalEmail.subject || '(No subject)'}\n\n${originalEmail.body_text || ''}`
           }));
         } else if (mode === 'forward') {
           // Forward: TO is empty unless the recipient is already known; prefix subject with Fwd:
@@ -106,9 +141,7 @@ export function SendMailDialog({
         }
       } else if (mode === 'compose') {
         // Reset form for new compose
-        setToInput('');
-        setCcInput('');
-        setBccInput('');
+        setToInput(composeTo ?? '');
         setAiInstructions('');
         setFormData({
           to: [],
@@ -153,7 +186,8 @@ export function SendMailDialog({
         .catch(() => setAiInstructions('Write a professional reply'))
         .finally(() => setLoadingInstructions(false));
     } else if (!open) {
-      hasFetchedInstructions.current = false; // Reset for next open
+      hasFetchedInstructions.current = false;
+      requestId.current = ''; // Reset for next open
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode]);
@@ -234,6 +268,15 @@ export function SendMailDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (submitting.current || drafting) return;
+    if (when || scheduled) {
+      const problem = validateTime(when);
+      if (problem) {
+        setScheduleError(problem);
+        return;
+      }
+    }
+
     // Validate account email is present
     if (!accountEmail) {
       toast({
@@ -277,6 +320,7 @@ export function SendMailDialog({
     }
 
     try {
+      submitting.current = true;
       setSending(true);
 
       const request: SendEmailRequest = {
@@ -288,11 +332,24 @@ export function SendMailDialog({
         body_html: formData.body_html,
       };
 
+      if (when) {
+        requestId.current ||= crypto.randomUUID();
+        setScheduleError('');
+        const active = await scheduleEmail(accountEmail, { ...scheduled?.message, ...request }, when, requestId.current, keepAwake, scheduled?.id, server);
+        requestId.current = '';
+        toast({ title: scheduled ? 'Schedule updated' : 'Email scheduled', description: keepAwake && !active
+          ? 'Sleep prevention is unavailable. Keep your Mac awake for delivery.'
+          : displayTime(when) + ' · Review in Outbox.' });
+        onOpenChange(false);
+        return;
+      }
+
       const result = await emailsApi.sendEmail(request, accountEmail);
       if (!result.success) throw new Error(result.message);
       toast({ title: 'Message queued', description: 'Waiting for your mail provider to accept it.' });
       if (result.queue_id != null) {
         void emailsApi.waitForSubmission(result.queue_id, accountEmail).then(status => {
+          void client.invalidateQueries({ queryKey: scheduleKey(accountEmail) });
           if (status === 'sent') {
             toast({ title: 'Message sent', description: 'Your mail provider accepted the message.' });
           } else if (status === 'failed') {
@@ -325,6 +382,12 @@ export function SendMailDialog({
       }
       onOpenChange(false);
     } catch (error: unknown) {
+      if (when) {
+        setUnconfirmed(!!server);
+        setScheduleError(error instanceof Error && error.message.startsWith('Check the time') ? error.message :
+          'Couldn’t confirm this schedule. Check Outbox before trying again.');
+        return;
+      }
       console.error('Failed to send email:', error);
       toast({
         title: 'Error',
@@ -334,15 +397,17 @@ export function SendMailDialog({
         variant: 'destructive',
       });
     } finally {
+      void client.invalidateQueries({ queryKey: scheduleKey(accountEmail) });
+      submitting.current = false;
       setSending(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={next => { if (!sending) onOpenChange(next); }}>
+      <DialogContent className="flex max-w-2xl max-h-[92vh] flex-col gap-3 overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Compose Email</DialogTitle>
+          <DialogTitle>{scheduled ? 'Edit scheduled email' : mode === 'reply' ? (replyAll ? 'Reply All' : 'Reply to Sender') : 'Compose Email'}</DialogTitle>
           <DialogDescription>
             {accountEmail ? (
               <>
@@ -354,13 +419,14 @@ export function SendMailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-4">
+        <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
+          <div className="min-h-0 space-y-3 overflow-y-auto p-1">
             <div className="space-y-2">
               <Label htmlFor="to">To *</Label>
               <Input
                 id="to"
                 type="email"
+                multiple
                 value={toInput}
                 onChange={(e) => setToInput(e.target.value)}
                 placeholder="recipient@example.com, another@example.com"
@@ -371,26 +437,30 @@ export function SendMailDialog({
               </p>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="cc">CC</Label>
-              <Input
-                id="cc"
-                type="email"
-                value={ccInput}
-                onChange={(e) => setCcInput(e.target.value)}
-                placeholder="cc@example.com"
-              />
-            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="cc">CC</Label>
+                <Input
+                  id="cc"
+                  type="email"
+                  multiple
+                  value={ccInput}
+                  onChange={(e) => setCcInput(e.target.value)}
+                  placeholder="cc@example.com"
+                />
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="bcc">BCC</Label>
-              <Input
-                id="bcc"
-                type="email"
-                value={bccInput}
-                onChange={(e) => setBccInput(e.target.value)}
-                placeholder="bcc@example.com"
-              />
+              <div className="space-y-2">
+                <Label htmlFor="bcc">BCC</Label>
+                <Input
+                  id="bcc"
+                  type="email"
+                  multiple
+                  value={bccInput}
+                  onChange={(e) => setBccInput(e.target.value)}
+                  placeholder="bcc@example.com"
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -437,13 +507,30 @@ export function SendMailDialog({
                   setFormData({ ...formData, body: e.target.value })
                 }
                 placeholder="Enter your message"
-                rows={10}
+                rows={8}
                 required
               />
             </div>
           </div>
 
-          <DialogFooter className="mt-6">
+          {when && <div className="mt-3 space-y-1 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <p className="flex items-center gap-2 font-medium text-primary"><CalendarClock className="size-4" />{displayTime(when)}</p>
+              <div className="flex flex-wrap items-center">
+                {!scheduled && accountEmail && <DeliveryServer account={accountEmail} disabled={sending || drafting || unconfirmed}
+                  chosen={server} choose={next => {setServer(next);setKeepAwake(false);}} />}
+                {!server && <KeepAwakeButton enabled={keepAwake} disabled={sending || drafting} onChange={setKeepAwake} />}
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{server
+              ? names[server.kind] + ' will receive this email and send it even when your Mac is asleep.'
+              : keepAwake
+              ? 'Prevents idle sleep until sent. Keep Local Mail running, the lid open and power connected.'
+              : 'Leave Local Mail running on this Mac. Late messages queue when it resumes.'}</p>
+            {scheduled && <p className="text-xs text-muted-foreground">The original send time remains active until you save changes.</p>}
+          </div>}
+          {scheduleError && <p role="alert" className="mt-2 text-sm text-destructive">{scheduleError}</p>}
+          <DialogFooter className="mt-3 flex-row flex-wrap justify-end gap-2 sm:space-x-0">
             <Button
               type="button"
               variant="outline"
@@ -472,16 +559,18 @@ export function SendMailDialog({
                 )}
               </Button>
             )}
+            <SendLater value={when} choose={at => { setWhen(at); if (!at) { setKeepAwake(false); setServer(undefined); } setScheduleError(''); }}
+              editing={!!scheduled || unconfirmed} disabled={sending || drafting} />
             <Button type="submit" disabled={sending || drafting}>
               {sending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Queueing message…
+                  {when ? 'Scheduling…' : 'Queueing message…'}
                 </>
               ) : (
                 <>
-                  <Send className="mr-2 h-4 w-4" />
-                  Send Email
+                  {when ? <CalendarClock /> : <Send />}
+                  {when ? (scheduled ? 'Save changes' : 'Schedule send') : 'Send Email'}
                 </>
               )}
             </Button>

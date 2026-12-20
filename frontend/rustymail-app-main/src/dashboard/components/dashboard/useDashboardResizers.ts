@@ -3,21 +3,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// The dashboard's four draggable splitters: their sizes, drag state and mouse handling.
+// The dashboard's assistant and system splitters. MailPanes manages the mail columns.
 
 import React, { useState, useEffect, useRef } from 'react';
 
-// initialEmailListWidth: the mail list's share of the width, in percent, before any drag.
-export function useDashboardResizers(initialEmailListWidth: number) {
+export function useDashboardResizers() {
   // Splitter state for Email tab (vertical - top/bottom)
   const [emailTopHeight, setEmailTopHeight] = useState(60); // percentage for top section
   const [isResizingEmail, setIsResizingEmail] = useState(false);
   const emailResizeStartRef = useRef({ clientY: 0, startTopHeight: 0, containerHeight: 0 });
-
-  // Splitter state for Email top section (horizontal - EmailList/McpTools)
-  const [emailListWidth, setEmailListWidth] = useState(initialEmailListWidth); // percentage for EmailList
-  const [isResizingEmailTop, setIsResizingEmailTop] = useState(false);
-  const emailTopResizeStartRef = useRef({ clientX: 0, startLeftWidth: 0, containerWidth: 0 });
 
   // Splitter state for System tab
   const [systemLeftWidth, setSystemLeftWidth] = useState(50); // percentage for left panel
@@ -79,53 +73,6 @@ export function useDashboardResizers(initialEmailListWidth: number) {
       document.body.style.userSelect = '';
     };
   }, [isResizingEmail, emailTopHeight]);
-
-  // Handle Email top section horizontal splitter resize
-  const handleEmailTopResizeStart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const container = e.currentTarget.parentElement as HTMLElement;
-    if (!container) return;
-
-    const containerRect = container.getBoundingClientRect();
-    setIsResizingEmailTop(true);
-    emailTopResizeStartRef.current = {
-      clientX: e.clientX,
-      startLeftWidth: emailListWidth,
-      containerWidth: containerRect.width
-    };
-  };
-
-  useEffect(() => {
-    const handleEmailTopMouseMove = (e: MouseEvent) => {
-      if (!isResizingEmailTop) return;
-
-      const deltaX = e.clientX - emailTopResizeStartRef.current.clientX;
-      const deltaPercentage = (deltaX / emailTopResizeStartRef.current.containerWidth) * 100;
-      const newLeftWidth = Math.max(30, Math.min(70, emailTopResizeStartRef.current.startLeftWidth + deltaPercentage));
-      setEmailListWidth(newLeftWidth);
-    };
-
-    const handleEmailTopMouseUp = () => {
-      setIsResizingEmailTop(false);
-    };
-
-    if (isResizingEmailTop) {
-      document.addEventListener('mousemove', handleEmailTopMouseMove);
-      document.addEventListener('mouseup', handleEmailTopMouseUp);
-      document.body.style.cursor = 'ew-resize';
-      document.body.style.userSelect = 'none';
-    } else {
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleEmailTopMouseMove);
-      document.removeEventListener('mouseup', handleEmailTopMouseUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-  }, [isResizingEmailTop]);
 
   // Handle System tab horizontal splitter resize
   const handleSystemResizeStart = (e: React.MouseEvent) => {
@@ -228,13 +175,10 @@ export function useDashboardResizers(initialEmailListWidth: number) {
   return {
     emailTopHeight,
     isResizingEmail,
-    emailListWidth,
-    isResizingEmailTop,
     isResizingSystem,
     emailBottomChatbotWidth,
     isResizingEmailBottom,
     handleEmailResizeStart,
-    handleEmailTopResizeStart,
     handleSystemResizeStart,
     handleEmailBottomResizeStart,
   };

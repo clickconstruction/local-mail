@@ -2,6 +2,7 @@
 // License, v. 2.0. https://mozilla.org/MPL/2.0/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { codexPrompt } from './codexPrompt.ts';
 import { mailPrompt, matchingPassage, SEARCH_LIMIT } from './mailQuestion.ts';
 
 const source = { from: 'Alex', subject: 'Site visit', date: 'Friday', read: async () => 'Bring the plans.' };
@@ -27,4 +28,16 @@ test('highlight only a passage in the original mail', () => {
   assert.ok(match);
   assert.equal(text.slice(match.start, match.end), 'Bring the   floor plan');
   assert.equal(matchingPassage(text, 'No shared passage.'), null);
+});
+
+test('Codex setup only copies the active Mac loopback endpoint and read-only instructions', () => {
+  const prompt = codexPrompt('http://127.0.0.1:9477/mail?account=private#inbox');
+  assert.ok(prompt.includes('http://127.0.0.1:9477/mcp'));
+  assert.ok(!prompt.includes('account=private'));
+  assert.ok(!prompt.includes('#inbox'));
+  assert.ok(prompt.includes('bearer_token_env_var = "LOCAL_MAIL_MCP_TOKEN"'));
+  assert.ok(prompt.includes('["search_cached_emails", "get_email_by_uid"]'));
+  assert.ok(prompt.includes('default_tools_approval_mode = "prompt"'));
+  assert.ok(!prompt.includes('Bearer '));
+  assert.ok(!codexPrompt('https://other.example.test:9477').includes('other.example.test'));
 });

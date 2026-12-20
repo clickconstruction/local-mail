@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
-import type { Email } from './types';
+import type { CachedFolderDetail, Email } from './types';
 
 export type InboxView = 'classic' | 'focus';
 export const viewKey = 'localmail.inbox.view';
@@ -37,4 +37,17 @@ export function updateRule(rules: Rules, key: string, group?: Group): Rules {
   if (group) next[key] = group;
   else delete next[key];
   return next;
+}
+
+// The folder snapshot can predate a move, deletion or download. Prefer the
+// fresh list count for fully cached mail, but retain a larger partial total.
+export function folderCounts(
+  detail: Pick<CachedFolderDetail, 'total_messages' | 'cached_count'> | undefined,
+  listCount: number | undefined,
+) {
+  const local = listCount ?? detail?.cached_count;
+  if (local === undefined) return undefined;
+  const partial = detail && detail.total_messages > detail.cached_count;
+  const total = partial ? Math.max(detail.total_messages, local) : local;
+  return { total, local };
 }

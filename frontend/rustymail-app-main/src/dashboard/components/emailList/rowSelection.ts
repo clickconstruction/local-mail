@@ -28,3 +28,11 @@ export const ROW_BUTTONS_CLASS_NAME =
 
 // A ring in the theme's colour marks the button the keyboard is on.
 export const ROW_BUTTON_FOCUS_CLASS_NAME = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+// The Mac Delete key reports Backspace. Fn-Delete reports Delete.
+export function isTrashShortcut(event: Pick<KeyboardEvent,
+  'key' | 'metaKey' | 'altKey' | 'ctrlKey' | 'shiftKey' | 'repeat' | 'isComposing' | 'defaultPrevented'>): boolean {
+  return (event.key === 'Backspace' || event.key === 'Delete') &&
+    !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&
+    !event.repeat && !event.isComposing && !event.defaultPrevented;
+}

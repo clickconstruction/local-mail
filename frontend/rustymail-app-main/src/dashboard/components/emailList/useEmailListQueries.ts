@@ -10,7 +10,7 @@ import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import type { Account } from '../../../types';
 import type { EmailListResponse } from './types';
-import { useCachedFolders } from './useCachedFolders';
+import { useMailFolders } from './useCachedFolders';
 
 import type { FocusRequest, Section } from './inbox';
 
@@ -45,7 +45,7 @@ export function useEmailListQueries({
         });
         if (!result.ok) throw new Error('Could not group this inbox.');
         const sections: Section[] = await result.json();
-        return { sections, folder: currentFolder, emails: sections.flatMap(s => s.emails),
+        return { sections, filtered: !!focus.filter, folder: currentFolder, emails: sections.flatMap(s => s.emails),
           count: sections.reduce((n, section) => n + section.count, 0) };
       }
       const offset = (currentPage - 1) * pageSize;
@@ -63,8 +63,8 @@ export function useEmailListQueries({
     refetchInterval: currentFolder === 'INBOX.Outbox' ? 5000 : 30000,
   });
 
-  const { data: foldersData, isLoading: foldersLoading, error: foldersError, refetch: refetchFolders } =
-    useCachedFolders(currentAccount?.id);
+  const { data: foldersData, isLoading: foldersLoading, error: foldersError, refetch: refetchFolders, findSent, findingSent } =
+    useMailFolders(currentAccount?.id);
 
   return {
     data,
@@ -76,5 +76,7 @@ export function useEmailListQueries({
     foldersLoading,
     foldersError,
     refetchFolders,
+    findSent,
+    findingSent,
   };
 }

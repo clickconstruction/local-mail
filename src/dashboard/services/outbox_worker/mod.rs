@@ -68,6 +68,7 @@ impl OutboxWorker {
             self.poll_interval.as_secs()
         );
 
+        self.queue_service.refresh_awake().await;
         match self.queue_service.requeue_interrupted().await {
             Ok(0) => {}
             Ok(n) => warn!("Requeued {} outbox email(s) interrupted mid-send", n),
@@ -85,6 +86,7 @@ impl OutboxWorker {
             // Periodically clean up orphaned emails in Outbox folders
             iteration_count += 1;
             if iteration_count.is_multiple_of(cleanup_interval) {
+                self.queue_service.refresh_awake().await;
                 if let Err(e) = self.cleanup_orphaned_outbox_emails().await {
                     error!("Error cleaning up orphaned outbox emails: {}", e);
                 }
@@ -96,6 +98,10 @@ impl OutboxWorker {
 
     /// Process next item in the queue
     pub async fn process_next(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        // Only this transition makes held mail eligible for the normal SMTP pipeline.
+        if let Err(e) = self.queue_service.release_due(chrono::Utc::now()).await {
+            error!("Could not release scheduled messages: {}", e);
+        }
         // Get next pending item
         let item = match self.queue_service.get_next_pending().await? {
             Some(item) => item,

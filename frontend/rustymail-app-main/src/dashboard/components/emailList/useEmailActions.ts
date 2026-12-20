@@ -5,7 +5,6 @@
 
 // The email list's server actions: reauthorize, sync, download, delete and move.
 
-import React from 'react';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch, downloadWithAuth } from '../../api/authFetch';
 import { accountsApi } from '../../api/accounts';
@@ -38,16 +37,16 @@ export function useEmailActions({
     try {
       const { authorization_url } = await accountsApi.getMicrosoftAuthUrl();
       window.location.href = authorization_url;
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: 'OAuth Error',
-        description: error.message || 'Failed to initiate Microsoft sign-in',
+        description: error instanceof Error && error.message ? error.message : 'Failed to initiate Microsoft sign-in',
         variant: 'destructive',
       });
     }
   };
 
-  const handleSync = async () => {
+  const handleSync = async (folder?: string) => {
     if (!currentAccount) {
       toast({
         title: "No Account Selected",
@@ -63,11 +62,22 @@ export function useEmailActions({
         description: `Starting sync for ${currentAccount.email_address}`,
       });
 
-      const response = await authFetch(`${API_BASE_URL}/dashboard/sync/trigger?account_id=${encodeURIComponent(currentAccount.id)}`, {
+      const params = new URLSearchParams({ account_id: currentAccount.id });
+      if (folder) params.set('folder', folder);
+      const response = await authFetch(`${API_BASE_URL}/dashboard/sync/trigger?${params}`, {
         method: 'POST',
       });
 
+      if (response.status === 409) {
+        toast({ title: 'Mail downloads are paused', description: 'Resume downloads in Settings under General.' });
+        return;
+      }
       if (response.ok) {
+        const result = folder ? await response.json().catch(() => null) : null;
+        if (result?.status === 'in_progress') {
+          toast({ title: 'Mail is already syncing', description: 'If Sent is still empty when it finishes, choose Sync for this folder.' });
+          return;
+        }
         toast({
           title: "Sync Started",
           description: "Email sync is running in the background. This may take a few moments.",
@@ -108,15 +118,9 @@ export function useEmailActions({
     }
   };
 
-  const handleDeleteEmail = async (email: Email, event: React.MouseEvent) => {
-    // Prevent the click from triggering email selection
-    event.stopPropagation();
-
-    if (!currentAccount) return;
-
-    if (!window.confirm(`Are you sure you want to delete "${email.subject || '(No subject)'}"`)) {
-      return;
-    }
+  const permanentlyDelete = async () => {
+    if (!currentAccount || !selectedEmail) return;
+    const email = selectedEmail;
 
     try {
       const response = await authFetch(`${API_BASE_URL}/dashboard/emails/delete`, {
@@ -226,7 +230,7 @@ export function useEmailActions({
     handleReauthorize,
     handleSync,
     downloadAttachment,
-    handleDeleteEmail,
+    permanentlyDelete,
     handleMoveToFolder,
   };
 }

@@ -3,6 +3,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+mod awake;
+mod scheduled;
+
 use chrono::{DateTime, NaiveDateTime, Utc};
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
@@ -50,6 +53,7 @@ pub struct OutboxQueueItem {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum OutboxStatus {
+    Scheduled,
     Pending,
     Sending,
     Sent,
@@ -59,6 +63,7 @@ pub enum OutboxStatus {
 impl OutboxStatus {
     pub fn as_str(&self) -> &'static str {
         match self {
+            OutboxStatus::Scheduled => "scheduled",
             OutboxStatus::Pending => "pending",
             OutboxStatus::Sending => "sending",
             OutboxStatus::Sent => "sent",
@@ -72,6 +77,7 @@ impl FromStr for OutboxStatus {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(match s {
+            "scheduled" => OutboxStatus::Scheduled,
             "sending" => OutboxStatus::Sending,
             "sent" => OutboxStatus::Sent,
             "failed" => OutboxStatus::Failed,
@@ -81,16 +87,22 @@ impl FromStr for OutboxStatus {
 }
 
 pub struct OutboxQueueService {
-    pool: SqlitePool,
+    awake: tokio::sync::Mutex<Option<awake::Assertion>>,
+    pub(crate) pool: SqlitePool,
 }
 
 impl OutboxQueueService {
     pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+        Self { pool, awake: Default::default() }
     }
 
     /// Add a new email to the outbox queue
     pub async fn enqueue(&self, item: OutboxQueueItem) -> Result<i64, sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::insert(&mut conn, item).await
+    }
+
+    async fn insert(conn: &mut sqlx::SqliteConnection, item: OutboxQueueItem) -> Result<i64, sqlx::Error> {
         let to_json = serde_json::to_string(&item.to_addresses).unwrap_or_default();
         let cc_json = item
             .cc_addresses
@@ -127,7 +139,7 @@ impl OutboxQueueService {
             item.retry_count,
             item.max_retries
         )
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
 
         info!(
@@ -154,6 +166,7 @@ impl OutboxQueueService {
         Ok(
             row.map(|(accepted, state)| match (accepted, state.as_str()) {
                 (true, _) => OutboxStatus::Sent,
+                (false, "scheduled") => OutboxStatus::Scheduled,
                 (false, "failed") => OutboxStatus::Failed,
                 (false, "sending") => OutboxStatus::Sending,
                 _ => OutboxStatus::Pending,
@@ -239,6 +252,7 @@ impl OutboxQueueService {
         .await?;
 
         info!("Marked queue item {} as SMTP sent", id);
+        self.refresh_awake().await;
         Ok(())
     }
 
@@ -276,6 +290,7 @@ impl OutboxQueueService {
         .await?;
 
         info!("Marked queue item {} as complete", id);
+        self.refresh_awake().await;
         Ok(())
     }
 
@@ -294,6 +309,7 @@ impl OutboxQueueService {
         .await?;
 
         warn!("Marked queue item {} as failed: {}", id, error);
+        self.refresh_awake().await;
         Ok(())
     }
 

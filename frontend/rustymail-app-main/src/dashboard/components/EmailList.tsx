@@ -4,11 +4,13 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { useAccount } from '../../contexts/AccountContext';
 import { Button } from '../../components/ui/button';
 import { RefreshCw, Mail, PenSquare, Search } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
+import { OutboxEntry } from './scheduling/OutboxEntry';
 import { SendMailDialog } from './SendMailDialog';
 import { ConnectionStatusIndicator } from './ConnectionStatusIndicator';
 import { SyncStatusPanel } from './SyncStatusPanel';
@@ -19,10 +21,11 @@ import type {
   CachedFolderDetail,
   EmailListProps,
 } from './emailList/types';
+import { FolderLayoutButton } from './emailList/FolderLayoutButton';
 import { FolderSelect } from './emailList/FolderSelect';
 import { EmailSearchBar } from './emailList/EmailSearchBar';
 import { InboxSwitch } from './emailList/InboxViews';
-import { readRules, readView, rulesKey, updateRule, viewKey, type Group, type InboxView, type Pages } from './emailList/inbox';
+import { folderCounts, readRules, readView, rulesKey, updateRule, viewKey, type Group, type InboxView, type Pages } from './emailList/inbox';
 import { EmailRows } from './emailList/EmailRows';
 import { EmailPagination } from './emailList/EmailPagination';
 import { EmailPreviewModal } from './emailList/EmailPreviewModal';
@@ -30,6 +33,8 @@ import { FolderMovePopup } from './emailList/FolderMovePopup';
 import { useEmailListQueries } from './emailList/useEmailListQueries';
 import { useDeepLinkSelect } from './emailList/useDeepLinkSelect';
 import { useFolderMovePopup } from './emailList/useFolderMovePopup';
+import { inTrash } from './emailList/mailFolders';
+import { useTrashShortcut } from './emailList/useTrashShortcut';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
 
@@ -39,15 +44,12 @@ export type { EmailContext } from './emailList/types';
 // the window with the reading pane, so the window's width says nothing about its room.
 // The widths are of the toolbar inside its padding, which is what a container query measures.
 //
-// From 30.5rem (488px) the count and the Compose label fit on the line beside the idle
-// sync button with the folder picker at its narrowest. The mail-first list starts just
-// wider than that in a 1280-wide window (MAIL_FIRST_EMAIL_LIST_WIDTH in dashboardLayout.ts).
-const TOOLBAR_ROOMY_ONLY = 'hidden [@container(min-width:30.5rem)]:inline';
-// A running sync swaps the sync button for a wider progress bar (marked data-syncing by
-// SyncStatusPanel). Below 33rem (528px) the count gives its place to it.
-const TOOLBAR_COUNT_YIELDS_TO_SYNC = '[@container(max-width:32.99rem)]:group-has-[[data-syncing]]/toolbar:hidden';
+// Leave the current folder readable alongside Compose.
+const TOOLBAR_ROOMY_ONLY = 'hidden [@container(min-width:29rem)]:inline';
 
 const EmailList: React.FC<EmailListProps> = ({
+  syncSlot,
+  folderControl,
   currentFolder,
   setCurrentFolder,
   onEmailSelect,
@@ -145,10 +147,12 @@ const EmailList: React.FC<EmailListProps> = ({
     setCurrentPage(1);
   };
 
-  const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({
+  const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, refetchFolders, findSent, findingSent } = useEmailListQueries({
     currentAccount, currentFolder, currentPage, pageSize,
     focus: focused ? { pages, rules, filter: searchQuery.trim() ? filter : '' } : undefined,
   });
+
+  const sent = currentFolder === foldersData?.sentPath;
 
   // Expose refetch function to parent
   useEffect(() => {
@@ -174,7 +178,14 @@ const EmailList: React.FC<EmailListProps> = ({
   }, [currentAccount?.id, foldersData]);
 
   const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
-  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, handleMoveToFolder } = useEmailActions({ currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, onEmailSelect, setFolderMovePopup });
+  const { list, selectedRow, trash } = useTrashShortcut({
+    folders: foldersData?.folders ?? [],
+    accountId: currentAccount?.id, folder: currentFolder, uid: selectedUid,
+    messageId: data?.emails.find(mail => mail.uid === selectedUid)?.message_id,
+    blocked: !!folderMovePopup || composeDialogOpen || !!selectedEmail,
+    clear: () => onEmailSelect?.(undefined),
+  });
+  const { handleReauthorize, handleSync, downloadAttachment, permanentlyDelete, handleMoveToFolder } = useEmailActions({ currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, onEmailSelect, setFolderMovePopup });
 
   const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
 
@@ -198,7 +209,7 @@ const EmailList: React.FC<EmailListProps> = ({
       autoSynced.current.add(cacheKey);
 
       // Trigger the sync
-      handleSync();
+      handleSync(sent ? currentFolder : undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, isFetching, currentPage, currentAccount?.id, currentFolder, focused]);
@@ -219,13 +230,17 @@ const EmailList: React.FC<EmailListProps> = ({
     });
   }, [loadedEmails, searchQuery, focused]);
 
-  // When searching, pagination is based on filtered results
-  const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
-  const totalPages = Math.ceil(displayedCount / pageSize);
-
   const getFolderDetail = (folderName: string): CachedFolderDetail | undefined => {
     return foldersData?.folder_details?.find(d => d.name === folderName);
   };
+
+  const detail = getFolderDetail(currentFolder);
+  // Classic filters the current page locally. A filtered Focus response
+  // contains only matches, so use the folder snapshot for that view.
+  const counts = folderCounts(detail, data?.filtered ? undefined : data?.count);
+
+  // Paging covers downloaded messages only. Keep the footer steady during a page fetch.
+  const totalPages = focused || error || searchQuery.trim() ? 0 : Math.ceil((counts?.local ?? 0) / pageSize);
 
   const formatSyncTime = (timestamp: string | null): string | null => {
     if (!timestamp) return null;
@@ -254,7 +269,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   if (!currentAccount) {
     return (
-      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
+      <Card ref={list} className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
         <CardHeader>
           <CardTitle className="flex items-center gap-3">
             <Mail className="h-5 w-5" />
@@ -268,56 +283,41 @@ const EmailList: React.FC<EmailListProps> = ({
     );
   }
 
-  if (error && !focused) {
-    return (
-      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-3">
-            <Mail className="h-5 w-5" />
-            Email List
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-6">
-          <p className="text-red-500">Error loading emails: {(error as Error).message}</p>
-          <Button onClick={() => refetch()} className="mt-4">
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Retry
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
+  const sync = (
+    <SyncStatusPanel
+      key={JSON.stringify([currentAccount.id, currentFolder])}
+      inRail={!!syncSlot}
+      accountId={currentAccount.id}
+      folder={currentFolder}
+      folderLastSync={detail?.last_sync}
+      onSyncComplete={() => { refetch(); refetchFolders(); }}
+    />
+  );
 
   return (
     <>
-    <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
-      {/* The toolbar stays on one line at any list width: the folder picker shrinks, the
-          count and the Compose label only show when the toolbar itself (not the window)
-          is wide enough for them, and the count makes way for the sync progress bar. */}
-      <CardHeader className="group/toolbar flex flex-row flex-wrap items-center gap-2 space-y-0 px-3 py-2 border-b flex-shrink-0 [container-type:inline-size]">
-        <FolderSelect currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
-        {currentAccount?.connection_status?.imap && (
-          <ConnectionStatusIndicator
-            label="IMAP"
-            attempt={currentAccount.connection_status.imap}
-            compact
-            onReauthorize={currentAccount.oauth_provider === 'microsoft' ? handleReauthorize : undefined}
-          />
+    <Card ref={list} className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
+      <CardHeader className="flex flex-row items-center space-y-0 px-1 py-1 border-b shrink-0 [container-type:inline-size]">
+        {folderControl && <FolderLayoutButton {...folderControl} />}
+        {folderControl?.layout !== 'sidebar' && (
+          <FolderSelect findSent={findSent} findingSent={findingSent} currentAccount={currentAccount} currentFolder={currentFolder} setCurrentFolder={setCurrentFolder}
+            foldersLoading={foldersLoading} foldersData={foldersData} getFolderDetail={getFolderDetail} formatSyncTime={formatSyncTime} />
         )}
-        <span className={`${TOOLBAR_ROOMY_ONLY} ${TOOLBAR_COUNT_YIELDS_TO_SYNC} whitespace-nowrap text-xs text-muted-foreground`}>
-          {focused ? (data?.count ?? 0).toLocaleString() + ' total' :
-            (data?.emails.length || 0).toLocaleString() + ' of ' + (data?.count || 0).toLocaleString()}
-        </span>
-        <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {inbox && <InboxSwitch view={view} choose={chooseView} />}
           <Button
             onClick={toggleSearch}
             size="sm"
-            variant={searchVisible ? "secondary" : "outline"}
-            className="h-8 w-8 p-0"
+            variant={searchVisible ? "secondary" : "ghost"}
+            className="size-8 p-0 text-muted-foreground"
+            aria-label={searchVisible ? "Hide search" : "Search emails"}
+            aria-pressed={searchVisible}
             title={searchVisible ? "Hide search" : "Search emails"}
           >
             <Search className="h-4 w-4" />
           </Button>
+          {folderControl?.layout !== 'sidebar' && <OutboxEntry compact />}
+          {syncSlot ? createPortal(sync, syncSlot) : !folderControl && sync}
           <Button
             onClick={() => {
               setDialogEnabled(true);
@@ -325,23 +325,16 @@ const EmailList: React.FC<EmailListProps> = ({
             }}
             size="sm"
             variant="default"
-            className="h-8 px-2"
+            className="size-8 p-0 [@container(min-width:29rem)]:w-auto [@container(min-width:29rem)]:px-2"
             title="Compose"
             aria-label="Compose"
           >
             <PenSquare className="h-4 w-4" />
             <span className={TOOLBAR_ROOMY_ONLY}>Compose</span>
           </Button>
-          <SyncStatusPanel
-            accountId={currentAccount?.id}
-            folder={currentFolder}
-            folderLastSync={getFolderDetail(currentFolder)?.last_sync}
-            onSyncComplete={() => { refetch(); refetchFolders(); }}
-          />
         </div>
       </CardHeader>
 
-      {inbox && <InboxSwitch view={view} choose={chooseView} />}
       {/* Search Input */}
       {searchVisible && (
         <EmailSearchBar searchQuery={searchQuery} focusCount={focused ? data?.count ?? 0 : undefined}
@@ -350,7 +343,7 @@ const EmailList: React.FC<EmailListProps> = ({
       <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
         {error ? (
           <div className="p-4 text-sm">
-            <p>Focus couldn’t group this inbox. You can still use Classic.</p>
+            <p>{focused ? 'Focus couldn’t group this inbox. You can still use Classic.' : 'Couldn’t load this folder. Try again or choose another folder.'}</p>
             <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>Try again</Button>
           </div>
         ) : isLoading ? (
@@ -361,24 +354,34 @@ const EmailList: React.FC<EmailListProps> = ({
           <>
             {filteredEmails.length === 0 && (
               <p className="p-6 text-center text-sm text-muted-foreground">
-                {searchQuery ? 'No matching mail.' : 'No mail downloaded in this folder yet.'}
+                {searchQuery ? 'No matching mail.' : sent ? 'No sent mail downloaded yet.' : 'No mail downloaded in this folder yet.'}
               </p>
             )}
-            <EmailRows key={listKey + view + currentPage}
+            <EmailRows key={listKey + view + currentPage} selectedRow={selectedRow}
               focus={data?.sections ? { sections: data.sections, rules, filtering: !!searchQuery.trim(), setRule,
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
-
-            {/* Pagination */}
-            {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
+              sent={sent} filteredEmails={filteredEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={trash} />
           </>
         )}
 
         {/* Email Preview Modal — theme tokens (not hardcoded white) so dark mode text stays readable */}
         {selectedEmail && (
-          <EmailPreviewModal selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
+          <EmailPreviewModal key={selectedEmail.uid}
+            permanentlyDelete={inTrash(currentAccount.id, currentFolder, detail?.attributes) ? permanentlyDelete : undefined}
+            selectedEmail={selectedEmail} setSelectedEmail={setSelectedEmail} currentAccount={currentAccount} loadingAttachments={loadingAttachments} attachments={attachments} currentMessageId={currentMessageId} downloadAttachment={downloadAttachment} />
         )}
       </CardContent>
+      <EmailPagination counts={counts} currentPage={currentPage} setCurrentPage={setCurrentPage}
+        totalPages={totalPages}
+        connection={currentAccount.connection_status?.imap && (
+          <ConnectionStatusIndicator
+            key={currentAccount.id}
+            label="IMAP"
+            attempt={currentAccount.connection_status.imap}
+            compact
+            onReauthorize={currentAccount.oauth_provider === 'microsoft' ? handleReauthorize : undefined}
+          />
+        )} />
 
       {/* Send Mail Dialog - Only render when explicitly enabled by user interaction */}
       {dialogEnabled && (

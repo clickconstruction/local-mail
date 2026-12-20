@@ -1,0 +1,6 @@
+*
+!supabase/
+!supabase/functions/
+!supabase/functions/delivery/
+!supabase/functions/delivery/*
+!deno.lock

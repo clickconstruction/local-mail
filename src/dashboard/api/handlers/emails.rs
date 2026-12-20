@@ -117,6 +117,60 @@ pub struct SendEmailQueryParams {
     account_email: Option<String>,
 }
 
+async fn build_outgoing(
+    state: &DashboardState,
+    account_email: String,
+    request: crate::dashboard::services::SendEmailRequest,
+    date: chrono::DateTime<chrono::Utc>,
+) -> Result<crate::dashboard::services::OutboxQueueItem, ApiError> {
+    use chrono::Utc;
+    // Get account details to build proper From header
+    let account_service = state.account_service.lock().await;
+    let account = account_service
+        .get_account(&account_email)
+        .await
+        .map_err(|e| ApiError::NotFound(format!("Account not found: {}", e)))?;
+    drop(account_service);
+
+    let email = crate::dashboard::services::smtp::compose_at(&account, &request, date.into()).map_err(
+        |e| match e {
+            crate::dashboard::services::SmtpError::InvalidAddress(message) => {
+                ApiError::BadRequest(format!("Invalid {}", message))
+            }
+            other => ApiError::InternalError(format!("Failed to build email: {}", other)),
+        },
+    )?;
+
+    // Get message ID and raw bytes
+    let message_id = email.headers().get_raw("Message-ID").map(|v| v.to_string());
+    let raw_email_bytes = email.formatted();
+
+    // Create outbox queue item
+    Ok(crate::dashboard::services::OutboxQueueItem {
+        id: None,
+        account_email: account_email.clone(),
+        message_id,
+        to_addresses: request.to.clone(),
+        cc_addresses: request.cc.clone(),
+        bcc_addresses: request.bcc.clone(),
+        subject: request.subject.clone(),
+        body_text: request.body.clone(),
+        body_html: request.body_html.clone(),
+        raw_email_bytes,
+        status: crate::dashboard::services::OutboxStatus::Pending,
+        smtp_sent: false,
+        outbox_saved: false,
+        sent_folder_saved: false,
+        retry_count: 0,
+        max_retries: 3,
+        last_error: None,
+        created_at: Utc::now(),
+        smtp_sent_at: None,
+        last_retry_at: None,
+        completed_at: None,
+    })
+}
+
 pub async fn send_email(
     state: Data<DashboardState>,
     query: web::Query<SendEmailQueryParams>,
@@ -138,51 +192,8 @@ pub async fn send_email(
 
     let request = body.into_inner();
 
-    // Get account details to build proper From header
-    let account_service = state.account_service.lock().await;
-    let account = account_service
-        .get_account(&account_email)
-        .await
-        .map_err(|e| ApiError::NotFound(format!("Account not found: {}", e)))?;
-    drop(account_service);
-
-    let email = crate::dashboard::services::smtp::compose_message(&account, &request).map_err(
-        |e| match e {
-            crate::dashboard::services::SmtpError::InvalidAddress(message) => {
-                ApiError::BadRequest(format!("Invalid {}", message))
-            }
-            other => ApiError::InternalError(format!("Failed to build email: {}", other)),
-        },
-    )?;
-
-    // Get message ID and raw bytes
-    let message_id = email.headers().get_raw("Message-ID").map(|v| v.to_string());
-    let raw_email_bytes = email.formatted();
-
-    // Create outbox queue item
-    let queue_item = crate::dashboard::services::OutboxQueueItem {
-        id: None,
-        account_email: account_email.clone(),
-        message_id: message_id.clone(),
-        to_addresses: request.to.clone(),
-        cc_addresses: request.cc.clone(),
-        bcc_addresses: request.bcc.clone(),
-        subject: request.subject.clone(),
-        body_text: request.body.clone(),
-        body_html: request.body_html.clone(),
-        raw_email_bytes,
-        status: crate::dashboard::services::OutboxStatus::Pending,
-        smtp_sent: false,
-        outbox_saved: false,
-        sent_folder_saved: false,
-        retry_count: 0,
-        max_retries: 3,
-        last_error: None,
-        created_at: Utc::now(),
-        smtp_sent_at: None,
-        last_retry_at: None,
-        completed_at: None,
-    };
+    let queue_item = build_outgoing(&state, account_email, request, Utc::now()).await?;
+    let message_id = queue_item.message_id.clone();
 
     // Enqueue the email
     match state.outbox_queue_service.enqueue(queue_item).await {
@@ -344,3 +355,85 @@ pub async fn delete_email(
 // ============================================================================
 // Jobs API Handlers
 // ============================================================================
+
+#[derive(Deserialize)]
+pub struct ScheduleRequest {
+    account_email: String,
+    send_at: chrono::DateTime<chrono::Utc>,
+    request_id: uuid::Uuid,
+    replace: Option<i64>,
+    #[serde(default)]
+    keep_awake: bool,
+    message: crate::dashboard::services::SendEmailRequest,
+}
+
+// Separate route so a dashboard talking to an older server can never send immediately.
+pub async fn schedule_email(
+    state: Data<DashboardState>,
+    body: web::Json<ScheduleRequest>,
+) -> Result<impl Responder, ApiError> {
+    let req = body.into_inner();
+    let now = chrono::Utc::now();
+    if req.keep_awake && !cfg!(target_os = "macos") {
+        return Err(ApiError::BadRequest("Keep Mac awake requires macOS.".into()));
+    }
+    if req.send_at <= now || req.send_at > now + chrono::Duration::days(366) {
+        return Err(ApiError::BadRequest("Choose a future time within 366 days.".into()));
+    }
+    if req.message.to.is_empty() || req.message.subject.trim().is_empty() || req.message.body.trim().is_empty() {
+        return Err(ApiError::BadRequest("A recipient, subject and message are required.".into()));
+    }
+    let item = build_outgoing(&state, req.account_email, req.message.clone(), req.send_at).await?;
+    let id = state.outbox_queue_service.schedule(
+        item, req.send_at, &req.request_id.to_string(), req.replace, req.keep_awake, &req.message,
+    ).await.map_err(|_| ApiError::InternalError("Check Scheduled before trying again.".into()))?
+        .ok_or_else(|| ApiError::BadRequest("Time passed or schedule changed. Check Scheduled.".into()))?;
+    let active = req.keep_awake && state.outbox_queue_service.awake_active().await;
+    Ok(HttpResponse::Ok().json(serde_json::json!({"scheduled": true, "id": id, "awake_active": active})))
+}
+
+#[derive(Deserialize)]
+pub struct AwakeRequest {
+    account_email: String,
+    enabled: bool,
+}
+
+pub async fn set_scheduled_awake(
+    state: Data<DashboardState>, body: web::Json<AwakeRequest>, id: web::Path<i64>,
+) -> Result<impl Responder, ApiError> {
+    if body.enabled && !cfg!(target_os = "macos") {
+        return Err(ApiError::BadRequest("Keep Mac awake requires macOS.".into()));
+    }
+    let active = state.outbox_queue_service.set_keep_awake(&body.account_email, *id, body.enabled)
+        .await.map_err(|_| ApiError::InternalError("Cannot update sleep prevention.".into()))?
+        .ok_or_else(|| ApiError::BadRequest("This message is no longer queued.".into()))?;
+    Ok(HttpResponse::Ok().json(serde_json::json!({"awake_active": active})))
+}
+
+#[derive(Deserialize)]
+pub struct ScheduleQuery {
+    account_email: String,
+    #[serde(default)]
+    details: bool,
+    #[serde(default)]
+    outbox: bool,
+}
+
+pub async fn scheduled_mail(
+    state: Data<DashboardState>, query: web::Query<ScheduleQuery>,
+) -> Result<impl Responder, ApiError> {
+    let rows = state.outbox_queue_service.outbox(&query.account_email, query.details, query.outbox)
+        .await.map_err(|_| ApiError::InternalError("Cannot load scheduled messages.".into()))?;
+    Ok(HttpResponse::Ok().insert_header(("Cache-Control", "no-store")).json(rows))
+}
+
+pub async fn cancel_scheduled(
+    state: Data<DashboardState>, query: web::Query<ScheduleQuery>, id: web::Path<i64>,
+) -> Result<impl Responder, ApiError> {
+    let removed = state.outbox_queue_service.cancel_scheduled(&query.account_email, *id)
+        .await.map_err(|_| ApiError::InternalError("Cannot cancel this message.".into()))?;
+    if !removed {
+        return Err(ApiError::BadRequest("This message may already be sending. Check Sent.".into()));
+    }
+    Ok(HttpResponse::NoContent().finish())
+}

@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
+import { missingTrash, trashMove, trashOverride } from '../emailList/mailFolders';
 import { CACHED_FOLDERS_QUERY_KEY } from '../emailList/useCachedFolders';
 import type { DecideRequest, Decided, EntryDetails, FollowUp, FollowUpKind, MirrorStatus, ProcessQueue } from './processTypes';
 
@@ -18,7 +19,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 // The server's own words for what went wrong, when it gave any.
 async function failure(response: Response, fallback: string): Promise<Error> {
   const problem = await response.json().catch(() => null);
-  return new Error(problem?.error ?? fallback);
+  return Object.assign(new Error(problem?.error ?? fallback), { status: response.status });
 }
 
 async function post<T>(path: string, body: unknown, fallback: string): Promise<T> {
@@ -57,11 +58,34 @@ function useRefreshAfterDecision() {
     );
 }
 
+async function submitDecision(request: DecideRequest) {
+  const send = (body: DecideRequest) => post<Decided>('/process/decide', body, 'The decision could not be carried out');
+  if (request.outcome !== 'trash') return send(request);
+  const override = trashOverride(request.account_id);
+  if (!override) {
+    try { return await send(request); }
+    catch (error) {
+      if (!(error instanceof Error) || !('status' in error) ||
+          !missingTrash(Number(error.status), error.message)) throw error;
+    }
+  }
+  // Check the account's current list. The move endpoint also verifies the
+  // exact destination against the cache before attempting the IMAP move.
+  const params = new URLSearchParams({ account_id: request.account_id });
+  const response = await authFetch(`${API_BASE_URL}/dashboard/folders?${params}`);
+  if (!response.ok) throw await failure(response, 'Couldn’t verify the Trash folder.');
+  const list = await response.json();
+  if (list.account_id !== request.account_id || !Array.isArray(list.folders)) {
+    throw new Error('Couldn’t verify the Trash folder for this account.');
+  }
+  return send(trashMove(request, list.folders, override));
+}
+
 /** Carries out what the owner accepted for one mail or a batch. */
 export function useDecide() {
   const refresh = useRefreshAfterDecision();
   return useMutation<Decided, Error, DecideRequest>({
-    mutationFn: (request) => post('/process/decide', request, 'The decision could not be carried out'),
+    mutationFn: submitDecision,
     onSettled: refresh,
   });
 }
@@ -137,17 +161,25 @@ export function useForgetFolder(accountId: string | undefined) {
 }
 
 export interface MailText {
+  cc_addresses?: string[];
+  message_id?: string | null;
   body_text: string | null;
   to_addresses: string[];
 }
 
 /** The whole text of one mail, for quoting it in a reply or a forward. */
 export async function fetchMailText(accountId: string, folder: string, uid: number): Promise<MailText> {
-  const result = await post<{ data?: MailText } & MailText>(
+  const result = await post<{ data?: MailText & { uid: number }; uid: number } & MailText>(
     '/mcp/execute',
     { tool: 'get_email_by_uid', parameters: { uid, folder, account_id: accountId } },
     'The mail could not be read'
   );
   const mail = result.data ?? result;
-  return { body_text: mail.body_text ?? null, to_addresses: mail.to_addresses ?? [] };
+  if (mail.uid !== uid) throw new Error('The selected mail was unavailable');
+  return {
+    body_text: mail.body_text ?? null,
+    message_id: mail.message_id,
+    to_addresses: mail.to_addresses ?? [],
+    cc_addresses: Array.isArray(mail.to_addresses) ? mail.cc_addresses : undefined,
+  };
 }

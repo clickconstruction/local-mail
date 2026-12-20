@@ -134,10 +134,11 @@
 }
 
 .message-reader { container-type: inline-size; }
-.reader-action-name, .reader-tool-name { display: none; }
-@container (min-width: 28rem) { .reader-action-name { display: inline; } }
-@container (min-width: 43rem) { .reader-tool-name { display: inline; } }
-@container (max-width: 20rem) { .reader-tools .reader-tool { padding-inline: 6px; } }
+.reader-action-name, .reader-tool-name, .reader-agent-name { display: none; }
+@container (min-width: 23rem) { .reader-agent-name { display: inline; } }
+@container (min-width: 34rem) { .reader-action-name { display: inline; } }
+@container (min-width: 49rem) { .reader-tool-name { display: inline; } }
+@container (max-width: 22rem) { .reader-tools .reader-tool { padding-inline: 6px; } }
 
 .email-html-content img {
   max-width: 100%;
