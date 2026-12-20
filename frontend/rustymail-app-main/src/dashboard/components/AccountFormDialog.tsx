@@ -6,6 +6,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Account, AccountFormData } from '../../types';
+import { sharing, offerRequest, sharingKey, type Offer, type SharingState } from './accountSharing';
 import { accountsApi } from '../api/accounts';
 import { useAccount } from '../../contexts/AccountContext';
 import {
@@ -30,6 +31,8 @@ import type { GoogleDraft } from './accountForm/googleSetup';
 
 interface AccountFormDialogProps {
   googleDraft?: GoogleDraft | null;
+  offer?: Offer | null;
+  sharingState?: SharingState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   account?: Account | null;
@@ -46,6 +49,7 @@ function AccountForm({
   onOpenChange,
   account,
   googleDraft,
+  offer, sharingState,
   onSuccess,
 }: AccountFormDialogProps) {
   const { toast } = useToast();
@@ -59,11 +63,12 @@ function AccountForm({
   } | null>(null);
   const [signInNotice, setSignInNotice] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [shareNew, setShareNew] = useState(false);
   const [edits, setEdits] = useState<Partial<AccountFormData>>(googleDraft ? {
     email_address: googleDraft.email, account_name: googleDraft.name, is_default: googleDraft.isDefault,
-  } : {});
+  } : offer ? { email_address: offer.entry.email } : {});
   const [activeTab, setActiveTab] = useState("basic");
-  const [chooseGoogle, setChooseGoogle] = useState(!!googleDraft);
+  const [chooseGoogle, setChooseGoogle] = useState(!!googleDraft || offer?.entry.provider === 'google');
   const googleAttempt = useRef<AbortController | null>(null);
   useEffect(() => () => googleAttempt.current?.abort(), []);
   const [readyDomain, setReadyDomain] = useState('');
@@ -101,6 +106,23 @@ function AccountForm({
     setEdits(prev => ({ ...prev, email_address: email }));
   };
 
+  const prepareLink = async () => {
+    if (!offer || account) return;
+    if (formData.email_address.trim() !== offer.entry.email) throw new Error('The shared address has changed.');
+    await sharing(offerRequest('begin', offer));
+  };
+
+  const finishSharing = async () => {
+    if (account || (!offer && !shareNew)) return;
+    try {
+      await sharing(offer ? offerRequest('connect', offer) :
+        {op: 'accountSharing', action: 'share', email: formData.email_address.trim(), peers: sharingState?.peers ?? []});
+      await queryClient.invalidateQueries({ queryKey: sharingKey });
+    } catch {
+      toast({title: 'Account saved locally. Sharing was not confirmed.', description: 'Check Manage Accounts before continuing.', variant: 'destructive'});
+    }
+  };
+
   const handleGoogleOAuth = async () => {
     if (oauthLoading || googleAttempt.current) return;
     const request = new AbortController();
@@ -109,6 +131,7 @@ function AccountForm({
     setOauthLoading(true);
     setSignInNotice(null);
     try {
+      await prepareLink();
       const { authorization_url, state } = await accountsApi.startGoogle(
         formData.email_address.trim(), formData.account_name, formData.is_default, signal);
       if (signal.aborted) return;
@@ -131,6 +154,7 @@ function AccountForm({
         if (result === true) {
           googleAttempt.current = null;
           toast({ title: 'Google account connected' });
+          await finishSharing();
           onSuccess();
           onOpenChange(false);
           return;
@@ -176,7 +200,14 @@ function AccountForm({
       // A new account is saved before leaving for Microsoft, without a password: the
       // sign-in gives it its tokens. One left from an unfinished sign-in is reused.
       if (!account && !accounts.some((a) => a.email_address === email)) {
+        await prepareLink();
         await accountsApi.createAccount(asSignInAccount(formData, MICROSOFT_PROVIDER));
+        // The record exists before the redirect. Bind incoming listings to this
+        // exact generation. Publish our own address only after successful OAuth.
+        if (offer) await finishSharing();
+        else if (shareNew) sessionStorage.setItem('sharing-after-microsoft', JSON.stringify({
+          email, at: Date.now(), peers: sharingState?.peers,
+        }));
       }
       window.location.href = authorization_url;
     } catch (error) {
@@ -253,7 +284,9 @@ function AccountForm({
         });
       } else {
         // Create new account
+        await prepareLink();
         await accountsApi.createAccount(formData);
+        await finishSharing();
         toast({
           title: 'Success',
           description: 'Account created successfully',
@@ -319,6 +352,18 @@ function AccountForm({
           </DialogDescription>
         </DialogHeader>
 
+        {!account && offer && (
+          <p className="rounded-lg bg-muted px-3 py-2 text-sm">Shared by {offer.peer.name}. Sign in with your own access. If sharing stops, this connection pauses and cached mail stays here.</p>
+        )}
+        {!account && !offer && !!sharingState?.peers.length && (
+          <label className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={shareNew} disabled={loading || oauthLoading}
+              onChange={event => setShareNew(event.target.checked)} />
+            <span>Shared on this Mac
+              <span className="block text-xs text-muted-foreground">Show the address and provider to {sharingState.peers.join(', ')}. They sign in separately. Leave unchecked for personal mail.</span>
+            </span>
+          </label>
+        )}
         <form onSubmit={handleSubmit}>
           <Tabs value={google ? 'basic' : activeTab} onValueChange={setActiveTab} className="w-full">
             {!google && <TabsList className="grid w-full grid-cols-3">
@@ -327,7 +372,7 @@ function AccountForm({
               <TabsTrigger value="smtp">SMTP</TabsTrigger>
             </TabsList>}
 
-            <BasicTab
+            <BasicTab fixedAddress={!!offer}
               account={account} formData={formData} setFormData={setFormData}
               changeEmail={changeEmail} onEmailBlur={() => setReadyDomain(domain)}
               autoConfigResult={autoConfigResult} autoConfiguring={autoConfiguring}

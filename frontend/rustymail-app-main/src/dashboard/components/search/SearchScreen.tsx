@@ -11,12 +11,17 @@ import { Search } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
 import EmailBody from '../EmailBody';
 import { useShownMail } from '../emailList/useShownMail';
+import AskPanel from '../ask/AskPanel';
+import { SEARCH_LIMIT } from '../ask/mailQuestion';
+import { fetchMailText } from '../process/useProcessQueue';
 import AnswerCard from './AnswerCard';
 import PersonHeader from './PersonHeader';
 import SearchFilterChips from './SearchFilterChips';
 import SearchResultRow from './SearchResultRow';
 import {
   EMPTY_FILTERS,
+  plainText,
+  senderLabel,
   isSearchActive,
   neighbourConversation,
   resultSummary,
@@ -26,6 +31,7 @@ import {
 import { useMailSearch } from './useMailSearch';
 
 interface SearchScreenProps {
+  onCloseAsk?: () => void;
   // What is typed in the top bar's search box.
   text: string;
   // The results list, so the search box can hand the keyboard to it.
@@ -39,14 +45,18 @@ const Hint: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
+const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef, onCloseAsk }) => {
   const { accounts } = useAccount();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const isActive = isSearchActive(text, filters);
-  const { data: results, isError } = useMailSearch(text, filters);
+  const [citation, setCitation] = useState<{ scope: string; key: string; answer: string } | null>(null);
+  const { data: results, isError, isPlaceholderData } = useMailSearch(text, filters);
   const conversations = isActive ? (results?.conversations ?? []) : [];
   const open = selectedConversation(conversations, chosenKey);
+  const matches = isPlaceholderData ? [] : conversations.slice(0, SEARCH_LIMIT);
+  const scope = onCloseAsk ? JSON.stringify([text, filters, matches.map(c => [c.top.id, c.top.account_id])]) : null;
+  if (citation && citation.scope !== scope) setCitation(null);
   const shownMail = useShownMail(open?.top.uid, open?.top.message_id);
   const accountLabel = (accountId: string) =>
     accounts.length > 1 ? (accounts.find((account) => account.id === accountId)?.account_name ?? accountId) : null;
@@ -77,12 +87,14 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
           />
         )}
         {isActive && results?.is_question && conversations.length > 0 && (
-          <AnswerCard
-            searchParams={searchUrlParams(text, filters).toString()}
-            onSourceChosen={(source) =>
-              setChosenKey(conversations.find((conversation) => conversation.top.id === source.id)?.key ?? chosenKey)
-            }
-          />
+          <div hidden={!!onCloseAsk}>
+            <AnswerCard
+              searchParams={searchUrlParams(text, filters).toString()}
+              onSourceChosen={(source) =>
+                setChosenKey(conversations.find((conversation) => conversation.top.id === source.id)?.key ?? chosenKey)
+              }
+            />
+          </div>
         )}
         {!isActive && (
           <Hint>
@@ -112,12 +124,29 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef }) => {
           ))}
         </ul>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <EmailBody
-          currentFolder={open?.top.folder ?? ''}
-          accountId={open?.top.account_id}
-          selectedEmailContext={shownMail}
-        />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <EmailBody
+            sourceAnswer={onCloseAsk && citation && citation.key === open?.key ? citation.answer : undefined}
+            currentFolder={open?.top.folder ?? ''}
+            accountId={open?.top.account_id}
+            selectedEmailContext={shownMail}
+          />
+        </div>
+        {onCloseAsk && <AskPanel
+          key={scope} onReset={() => setCitation(null)}
+          scope={matches.length ? 'Top ' + matches.length + (matches.length === 1 ? ' result' : ' results') + ' · All accounts' : 'Search results'}
+          onClose={onCloseAsk}
+          sources={matches.map(({ top }) => ({
+            subject: plainText(top.subject), from: senderLabel(top.from_name, top.from_address), date: top.date ?? '',
+            read: async () => (await fetchMailText(top.account_id, top.folder, top.uid)).body_text || plainText(top.snippet),
+          }))}
+          onSource={(index, answer) => {
+            const key = matches[index].key;
+            setChosenKey(key);
+            setCitation({ scope, key, answer });
+          }}
+        />}
       </div>
     </div>
   );

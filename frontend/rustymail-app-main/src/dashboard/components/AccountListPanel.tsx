@@ -3,6 +3,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import { useQueryClient } from '@tanstack/react-query';
+import { sharing, sharingKey, type SharingState, type Offer } from './accountSharing';
+import { SharedAccounts, SharingButton } from './SharedAccounts';
 import { useState } from 'react';
 import { Account } from '../../types';
 import { accountsApi } from '../api/accounts';
@@ -35,12 +38,17 @@ import {
 } from '../../components/ui/alert-dialog';
 
 interface AccountListPanelProps {
+  sharingState?: SharingState;
+  onConnect?: (offer: Offer) => void;
+  toolbarHasAddAccount?: boolean;
   onAddAccount: () => void;
   onEditAccount: (account: Account) => void;
   onAccountSwitch?: (account: Account) => void;
 }
 
 export function AccountListPanel({
+  sharingState, onConnect,
+  toolbarHasAddAccount = false,
   onAddAccount,
   onEditAccount,
   onAccountSwitch,
@@ -51,6 +59,9 @@ export function AccountListPanel({
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState('');
   const { toast } = useToast();
+  const client = useQueryClient();
+  const removingShared = sharingState?.shared.some(s => s.email === accountToDelete?.email_address);
+  const removingLinked = sharingState?.linked.some(s => s.entry.email === accountToDelete?.email_address);
 
   const handleSetDefault = async (account: Account) => {
     if (account.is_default) return;
@@ -78,6 +89,11 @@ export function AccountListPanel({
     setRemoving(true);
     try {
       await accountsApi.deleteAccount(accountToDelete.id);
+      if (removingShared || removingLinked) {
+        await sharing({op:'accountSharing', action:'removed'}).catch(() =>
+          toast({title:'Local removal complete. Sharing will retry on its next check.'}));
+        await client.invalidateQueries({queryKey: sharingKey});
+      }
       setDeleteDialogOpen(false);
       setAccountToDelete(null);
       toast({ title: 'Account removed from Local Mail' });
@@ -101,33 +117,37 @@ export function AccountListPanel({
     }
   };
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Email Accounts</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-20 w-full" />
-          ))}
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
     <>
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-          <CardTitle>Email Accounts</CardTitle>
-          <Button onClick={onAddAccount} size="sm">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Account
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {accounts.length === 0 ? (
+      <Card className={toolbarHasAddAccount ? 'border-0 bg-transparent shadow-none' : undefined}>
+        {toolbarHasAddAccount ? (
+          <CardTitle className="sr-only">Email Accounts</CardTitle>
+        ) : (
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle>Email Accounts</CardTitle>
+            {!loading && (
+              <Button onClick={onAddAccount} size="sm">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Account
+              </Button>
+            )}
+          </CardHeader>
+        )}
+        <CardContent className={toolbarHasAddAccount ? 'p-0' : undefined}>
+          {sharingState && onConnect && !loading && <SharedAccounts state={sharingState} connect={onConnect} />}
+          {loading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-20 w-full" />
+              ))}
+            </div>
+          ) : accounts.length === 0 && toolbarHasAddAccount ? (
+            <div className="flex flex-col items-center gap-2 py-8 text-center">
+              <Mail className="h-7 w-7 text-muted-foreground" />
+              <p className="font-medium">Email Accounts</p>
+              <p className="text-sm text-muted-foreground">Add an account to read and search mail on this Mac.</p>
+            </div>
+          ) : accounts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <Mail className="h-12 w-12 text-muted-foreground mb-4" />
               <p className="text-sm text-muted-foreground mb-4">
@@ -209,6 +229,9 @@ export function AccountListPanel({
                   </div>
 
                   <div className="flex items-center space-x-2">
+                    {!!sharingState?.peers.length && account.is_active && !microsoftSignInPending(account) &&
+                      <SharingButton key={JSON.stringify([sharingState.peers, sharingState.shared, account.email_address])}
+                        state={sharingState} email={account.email_address} />}
                     {!account.is_default && (
                       <Button
                         variant="outline"
@@ -257,6 +280,8 @@ export function AccountListPanel({
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 <p className="break-all">{accountToDelete?.email_address}</p>
+                {removingShared && <p>This also withdraws the listing for everyone on this Mac. Linked connections pause. To keep your own account, cancel and choose Shared → Stop sharing.</p>}
+                {removingLinked && <p>This only removes your local copy. The publisher and other Mac logins keep theirs.</p>}
                 <p>This removes the saved sign-in, cached messages, search results, outbox history,
                   local tasks, waiting items and filing history for this account. You can’t undo this.</p>
                 <p>Mail on the server, downloaded files, backups and tasks in other apps stay where they are.</p>
@@ -277,7 +302,7 @@ export function AccountListPanel({
               }}
               className="bg-destructive"
             >
-              {removing ? 'Removing…' : 'Remove from Local Mail'}
+              {removing ? 'Removing…' : removingShared ? 'Remove and stop sharing' : removingLinked ? 'Remove from my login' : 'Remove from Local Mail'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

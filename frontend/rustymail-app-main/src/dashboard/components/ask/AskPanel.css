@@ -1,0 +1,31 @@
+#mail-ask {
+  --violet: 104 55 196;
+  --ink: #6731b6;
+  margin: 6px 12px 12px;
+  padding: 9px 12px;
+  background: rgb(var(--violet) / 5%);
+  border: 1px solid rgb(var(--violet) / 26%);
+  border-radius: 12px;
+  max-height: 55%;
+  min-height: 0;
+  flex: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  outline: none;
+}
+.dark #mail-ask { --violet: 162 127 247; --ink: #c1a5ff; }
+#mail-ask p { margin: 6px 0 10px; }
+#mail-ask button { border-radius: 7px; }
+#mail-ask .ask-icon { display: grid; place-items: center; width: 26px; height: 26px; color: hsl(var(--muted-foreground)); }
+#mail-ask .ask-icon:hover, #mail-ask .ask-link:hover, #mail-ask .ask-icon[aria-pressed=true] { background: rgb(var(--violet) / 12%); }
+#mail-ask .ask-link, #mail-ask .ask-purple { color: var(--ink); }
+#mail-ask .ask-link { padding: 5px 7px; font-weight: 500; }
+#mail-ask .ask-ref { font-size: 11px; padding: 2px 6px; color: var(--ink); background: rgb(var(--violet) / 16%); }
+#mail-ask form { display: flex; align-items: center; gap: 6px; margin-top: 6px; border-radius: 9px; border: 1px solid hsl(var(--border)); padding: 4px 5px 4px 10px; background: hsl(var(--background)); }
+#mail-ask form:focus-within { border-color: rgb(var(--violet) / 65%); }
+#mail-ask input { border: 0; background: transparent; flex: 1; width: 0; outline: none; font-size: 14px; }
+#mail-ask .ask-primary { background: #6b35bf; color: white; font-weight: 500; padding: 7px 12px; }
+#mail-ask form button { padding: 5px; }
+#mail-ask button:disabled { background: hsl(var(--foreground) / 10%); color: hsl(var(--muted-foreground)); }
+.message-reader mark[data-ask] { background: #e2d5ff; color: #31145d; }

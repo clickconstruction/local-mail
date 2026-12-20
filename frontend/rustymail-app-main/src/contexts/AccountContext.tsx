@@ -33,14 +33,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
     // If current account exists, update it from refreshed list (to get name changes, etc.)
     if (currentAccount) {
-      const updatedCurrentAccount = accountsList.find((a) => a.id === currentAccount.id);
+      const updatedCurrentAccount = accountsList.find((a) => a.id === currentAccount.id && a.is_active);
       if (updatedCurrentAccount) {
         setCurrentAccount(updatedCurrentAccount);
       } else {
         // Current account was deleted, switch to default or first active
         const defaultAccount = accountsList.find((a) => a.is_default && a.is_active);
         const firstActive = accountsList.find((a) => a.is_active);
-        setCurrentAccount(defaultAccount || firstActive || accountsList[0] || null);
+        setCurrentAccount(defaultAccount || firstActive || null);
       }
     } else if (accountsList.length > 0) {
       // No current account, try localStorage first, then fall back to default
@@ -55,7 +55,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (!accountToSet) {
         const defaultAccount = accountsList.find((a) => a.is_default && a.is_active);
         const firstActive = accountsList.find((a) => a.is_active);
-        accountToSet = defaultAccount || firstActive || accountsList[0];
+        accountToSet = defaultAccount || firstActive || null;
       }
 
       setCurrentAccount(accountToSet);

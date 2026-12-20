@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var phase: Phase = .starting
     @Published private(set) var settings = ShellSettings(defaults: .standard)
     @Published private(set) var downloadChange: DownloadChange?
+    @Published private(set) var portConflict = false
     @Published var showSyncWarning = false
     @Published private(set) var accounts: [String] = []
     @Published private(set) var modelStatus: ModelServerProbe.Status = .notConfigured
@@ -78,7 +79,7 @@ final class AppModel: ObservableObject {
     var canClassify: Bool { ServerEnvironment.canClassify(settings) }
 
     /// What the bundled programs run with. Holds the keys, so it is never logged.
-    var environment: [String: String] {
+    private func environment(for settings: ShellSettings) -> [String: String] {
         var values = ServerEnvironment.make(settings: settings, paths: paths, apiKey: apiKey, encryptionKey: encryptionKey,
                                microsoftClientSecret: microsoftSecret, builtInMicrosoftClientID: builtInMicrosoftClientID)
         if let client = googleRegistration {
@@ -101,21 +102,24 @@ final class AppModel: ObservableObject {
         await restartServer(using: next)
     }
 
-    func restart() async {
+    func restart(useAnotherPort: Bool = false) async {
         guard phase != .starting else { return }
-        await restartServer(using: ShellSettings(defaults: .standard))
+        await restartServer(using: ShellSettings(defaults: .standard), useAnotherPort: useAnotherPort && portConflict)
     }
 
-    private func restartServer(using next: ShellSettings) async {
+    private func restartServer(using next: ShellSettings, useAnotherPort: Bool = false) async {
         phase = .starting
         showSyncWarning = false
+        SharingService.shared.stop()
         triageTimer?.invalidate()
         let server = server
         await Task.detached { server.stop() }.value
-        await start(using: next)
+        await start(using: next, useAnotherPort: useAnotherPort)
     }
 
-    private func start(using next: ShellSettings = ShellSettings(defaults: .standard)) async {
+    private func start(using next: ShellSettings = ShellSettings(defaults: .standard),
+                       useAnotherPort: Bool = false) async {
+        portConflict = false
         phase = .starting
         settings = next
         do {
@@ -133,8 +137,10 @@ final class AppModel: ObservableObject {
                 googleRegistration = try GoogleRegistration.stored(in: secrets)
                 googleReady = googleRegistration != nil
             }
-            try server.start(environment: environment, port: settings.port)
-            try await server.waitUntilReady(at: settings.baseURL)
+            let preference = ServerPortPreference()
+            let automatic = preference.allowsAutomaticChange && downloadChange == nil
+            settings = try await server.startAndWait(settings: next, allowAlternate: automatic || useAnotherPort,
+                                                     environment: environment(for:))
             let client = ServerClient(baseURL: settings.baseURL, apiKey: apiKey)
             sessionCookies = try await client.signIn()
             signedInAt = Date()
@@ -152,12 +158,15 @@ final class AppModel: ObservableObject {
             guard server.isRunning else {
                 throw ServerClient.Failure(description: "The mail service stopped while starting.")
             }
+            preference.rememberReplacement(for: next.port, running: settings.port)
             downloadChange?.didStart(defaults: .standard)
             downloadChange = nil
             phase = .running
+            SharingService.shared.start(client)
             dashboardLoad += 1
         } catch {
             server.stop()
+            portConflict = error is ServerProcess.PortInUse
             if downloadChange != nil {
                 settings.downloadsPaused = true
                 downloadChange = nil
@@ -172,12 +181,14 @@ final class AppModel: ObservableObject {
     }
 
     func shutDown() {
+        SharingService.shared.stop()
         triageTimer?.invalidate()
         server.stop()
     }
 
     private func serverStopped(_ status: Int32) {
         guard phase == .running else { return }
+        SharingService.shared.stop()
         phase = .failed("The server stopped unexpectedly (exit \(status)).\n\n\(ServerProcess.lastLines(of: paths.serverLog))")
     }
 
@@ -276,7 +287,7 @@ final class AppModel: ObservableObject {
     }
 
     func runTriage(_ action: TriageAction, accounts chosen: [String]) async -> (succeeded: Bool, text: String) {
-        await Triage.run(action, accounts: chosen, paths: paths, environment: environment)
+        await Triage.run(action, accounts: chosen, paths: paths, environment: environment(for: settings))
     }
 
     /// Proposes on a timer while the app is open. Proposing moves nothing; applying is always by hand.

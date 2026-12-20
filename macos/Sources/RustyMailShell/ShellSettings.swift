@@ -90,3 +90,22 @@ public struct ShellSettings: Equatable, Sendable {
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
+
+/// A port explicitly chosen in Settings may also be used by external integrations.
+/// Only remember a replacement after startup succeeds, and preserve concurrent edits.
+public struct ServerPortPreference {
+    private let defaults: UserDefaults
+    private let saved: Int
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        saved = defaults.integer(forKey: ShellSettings.Key.port)
+    }
+
+    public var allowsAutomaticChange: Bool { !ShellSettings.validPorts.contains(saved) }
+
+    public func rememberReplacement(for requested: Int, running: Int) {
+        guard running != requested, defaults.integer(forKey: ShellSettings.Key.port) == saved else { return }
+        defaults.set(running, forKey: ShellSettings.Key.port)
+    }
+}

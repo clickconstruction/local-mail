@@ -84,3 +84,22 @@ public struct ServerClient: Sendable {
         return try JSONDecoder().decode(AccountList.self, from: data).accounts.map(\.email_address)
     }
 }
+
+extension ServerClient {
+    /// Withdrawals pause automatically. Only a local user can request a resume. Never call
+    /// DELETE here: that would also erase outbox history and local follow-ups.
+    public func setSharedAccount(_ address: String, active: Bool) async throws {
+        let url = baseURL.appendingPathComponent(Self.accountsPath).appendingPathComponent(address)
+        guard !address.contains("/"), url.lastPathComponent == address else { throw SharedDirectory.Failure.invalid }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = "PUT"
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        request.httpBody = try JSONEncoder().encode(["is_active": active])
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Failure(description: "Couldn’t update the shared account.")
+        }
+    }
+}

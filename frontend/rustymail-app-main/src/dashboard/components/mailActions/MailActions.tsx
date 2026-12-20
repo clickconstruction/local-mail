@@ -110,13 +110,11 @@ function Panel(props: WithBridge) {
   const [fileIndex, setFileIndex] = useState(0);
   const file = attachments[fileIndex];
   return (
-    <section
-      className="space-y-3 rounded-xl border border-primary/15 bg-primary/5 p-3 text-sm"
-      aria-label="Ask about this email"
-    >
-      <h3 className="flex items-center gap-2 font-semibold">
-        <Sparkles size={16} /> Ask about this email
-      </h3>
+    <details className="space-y-3 border-t pt-2 text-sm">
+      <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">
+        <span className="font-medium">Message actions</span>
+        <span className="ml-2 text-xs">Find a time{attachments.length ? ' · File a copy' : ''} · Draft a task</span>
+      </summary>
       <div className="flex flex-wrap gap-2">
         {(['meeting', 'file', 'task'] as Kind[]).map((k) => {
           const Icon = { meeting: CalendarDays, file: FileText, task: ListChecks }[k];
@@ -157,7 +155,7 @@ function Panel(props: WithBridge) {
         />
       )}
       <SavedFiles bridge={props.bridge} />
-    </section>
+    </details>
   );
 }
 

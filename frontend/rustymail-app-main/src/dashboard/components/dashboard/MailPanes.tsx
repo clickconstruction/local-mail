@@ -12,6 +12,7 @@ import ColumnSplitter from './ColumnSplitter';
 import type { PendingDeepLink } from './useDeepLinkParams';
 
 interface MailPanesProps {
+  onCloseAsk?: () => void;
   // Share of the tab's height, in percent.
   heightPercent: number;
   // The mail list's share of the width, in percent.
@@ -29,6 +30,7 @@ interface MailPanesProps {
 }
 
 const MailPanes: React.FC<MailPanesProps> = ({
+  onCloseAsk,
   heightPercent,
   listWidthPercent,
   isResizing,
@@ -60,7 +62,7 @@ const MailPanes: React.FC<MailPanesProps> = ({
     <ColumnSplitter isResizing={isResizing} onResizeStart={onResizeStart} className="h-full !w-2 !px-0" />
 
     <div className="overflow-hidden min-h-0 min-w-[260px]" style={{ width: `${100 - listWidthPercent}%` }}>
-      <EmailBody currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} />
+      <EmailBody onCloseAsk={onCloseAsk} currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} />
     </div>
     </div>
   </div>
