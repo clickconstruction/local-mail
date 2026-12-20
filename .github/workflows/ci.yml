@@ -96,6 +96,12 @@ jobs:
   security:
     name: Security Audit
     runs-on: ubuntu-latest
+    # The audit-check step posts its findings as a check run. The repository's
+    # default token can only read, so on a push to main that step failed with
+    # "Resource not accessible by integration" even when nothing was found.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v7
 
