@@ -35,9 +35,11 @@ import { toggledFolderPane } from './folderTree/folderPane';
 import { useFolderPane } from './folderTree/useFolderPane';
 import SearchScreen from './search/SearchScreen';
 import WorkbenchScreens from './dashboard/WorkbenchScreens';
+import { askForAccountSync } from './vault/showAccountSync';
 import {
   ASSISTANT_TAB,
   ACCOUNTS_TAB,
+  CONNECT_TAB,
   EMAIL_TAB,
   PROCESS_TAB,
   SEARCH_TAB,
@@ -368,6 +370,7 @@ const Dashboard: React.FC = () => {
                 sharingState={directory.data}
                 onConnect={incoming => { setOffer(incoming); setSelectedAccount(null); setAccountFormOpen(true); }}
                 toolbarHasAddAccount={showDeveloperToolbar}
+                onBringFromAnotherComputer={railShown ? () => { askForAccountSync(); setActiveTab(CONNECT_TAB); } : undefined}
                 onAddAccount={openNewAccount}
                 onEditAccount={(account) => {
                   setOffer(null);

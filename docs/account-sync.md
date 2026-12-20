@@ -24,7 +24,8 @@ sign-ins included.
 
 ## Using it
 
-On the dashboard's Connect screen, under **Account sync**:
+On the dashboard's Connect screen, under **Account sync** (on a computer with no
+mail account yet, the Accounts screen's "Bring your accounts over" link opens it):
 
 1. **Sign in to Todo Tooling.** The email and password are sent to Todo Tooling
    once, to make this computer its own vault token, and are not kept. The
