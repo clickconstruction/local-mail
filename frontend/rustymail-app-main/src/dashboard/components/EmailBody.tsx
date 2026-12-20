@@ -19,6 +19,13 @@ import AskPanel from './ask/AskPanel';
 import { matchingPassage } from './ask/mailQuestion';
 import ReaderTools from './ReaderTools';
 import { sanitizeEmailHtml } from '../utils/sanitizeEmailHtml';
+import { plainTextFromHtml } from '../utils/plainTextFromHtml';
+import { useReadingMode } from '../hooks/useReadingMode';
+import { useSmartSuggest } from '../hooks/useSmartSuggest';
+import SmartSuggestCard, { type PressableAction } from './reader/SmartSuggestCard';
+import { DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import type { Kind } from './mailActions/planning';
+import { opensFormatted, opensWithImages, readingModeChoice, type ReadingMode } from './reader/readingMode';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useAuthenticatedImages } from '../hooks/useAuthenticatedImages';
 import MailActions from './mailActions/MailActions';
@@ -47,6 +54,8 @@ interface EmailBodyProps {
   onAttachmentsLoaded?: () => void;
   /** The account the mail is in, when it is not the one chosen in the top bar. */
   accountId?: string;
+  /** Offer to suggest a next action. Only beside the mail list, which carries a delete out. */
+  smartSuggest?: boolean;
 }
 
 // A fresh reader for each real mailbox selection keeps late fetches, attachments
@@ -58,7 +67,7 @@ const EmailBody: React.FC<EmailBodyProps> = props => {
   return <MessageReader key={key} {...props} />;
 };
 
-const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer }) => {
+const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer, smartSuggest }) => {
   const { currentAccount: chosenAccount, accounts } = useAccount();
   const currentAccount = accountId ? accounts.find((account) => account.id === accountId) : chosenAccount;
   const { toast } = useToast();
@@ -67,12 +76,24 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
   const [currentMessageId, setCurrentMessageId] = useState<string>('');
   const [loadingAttachments, setLoadingAttachments] = useState(true);
-  const [viewMode, setViewMode] = useState<'html' | 'text'>('html');
+  // The reading mode says how every mail opens. HTML, Plain text and Show images
+  // then change this one mail only: the next mail opens as the mode says again.
+  const [readingMode, setReadingMode] = useReadingMode();
+  const [chosenView, setChosenView] = useState<'html' | 'text' | null>(null);
+  const viewMode = chosenView ?? (opensFormatted(readingMode) ? 'html' : 'text');
   // Remote images stay off until shown, per email: the key names the email
   // they were shown for, so selecting another email hides them again.
   const imagesKey = `${currentAccount?.id}|${currentFolder}|${selectedEmailContext?.uid}`;
   const [imagesShownFor, setImagesShownFor] = useState<string | null>(null);
-  const showImages = imagesShownFor === imagesKey;
+  const showImages = opensWithImages(readingMode) || imagesShownFor === imagesKey;
+  const chooseReadingMode = (mode: ReadingMode) => {
+    // The open mail follows the new mode at once.
+    setChosenView(null);
+    setImagesShownFor(null);
+    setReadingMode(mode);
+    const { label, hint } = readingModeChoice(mode);
+    toast({ size: 'compact', duration: 3000, title: label, description: hint });
+  };
 
   // Compose dialog state
   const [composeOpen, setComposeOpen] = useState(false);
@@ -88,6 +109,23 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     if (!email) return;
     setComposeMode('forward');
     setComposeOpen(true);
+  };
+
+  const [smartSuggestOn, setSmartSuggestOn] = useSmartSuggest();
+  const toggleSmartSuggest = () => {
+    const on = !smartSuggestOn;
+    setSmartSuggestOn(on);
+    toast({ size: 'compact', duration: 3500, title: on ? 'Smart suggest is on' : 'Smart suggest is off',
+      description: on ? 'A mail open 5 seconds gets the offer' : undefined });
+  };
+  // The part of Message actions a suggestion opened, and when, so the same one opens twice.
+  const [wantedAction, setWantedAction] = useState<{ kind: Kind; at: number } | null>(null);
+  const actOnSuggestion = (action: PressableAction) => {
+    if (!email) return;
+    if (action === 'reply') handleReply();
+    else if (action === 'forward') handleForward();
+    else if (action === 'delete') window.dispatchEvent(new CustomEvent(DELETE_OPEN_MAIL_EVENT, { detail: { uid: email.uid } }));
+    else setWantedAction({ kind: action, at: Date.now() });
   };
 
   useEffect(() => {
@@ -258,6 +296,11 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     [email, showImages, currentAccount?.id]
   );
   useAuthenticatedImages(htmlBodyElement, viewMode === 'html' ? sanitizedHtml : '');
+  // A mail sent as HTML alone still has words to show as plain text.
+  const plainText = useMemo(
+    () => email?.body_text || (email?.body_html ? plainTextFromHtml(email.body_html) : ''),
+    [email]
+  );
 
   const revealPassage = React.useCallback((el: HTMLElement | null) => {
     el?.scrollIntoView({ block: 'nearest' });
@@ -345,10 +388,12 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   const to = email.to_addresses?.join(', ') || '';
   const date = formatDate(email.date, email.internal_date);
   return (
-    <article className="message-reader h-full min-h-0 flex flex-col bg-background">
+    <article className="message-reader relative h-full min-h-0 flex flex-col bg-background">
       <ReaderTools subject={subject} from={from} to={to} date={date} html={htmlBodyElement}
-        text={email.body_text || ''} formatted={formatted}
-        toggleFormat={email.body_html && email.body_text ? () => { dismissHighlight(highlight || ''); setViewMode(formatted ? 'text' : 'html'); } : undefined}
+        text={plainText} formatted={formatted}
+        readingMode={readingMode} chooseReadingMode={chooseReadingMode}
+        smartSuggest={smartSuggest ? { on: smartSuggestOn, toggle: toggleSmartSuggest } : undefined}
+        toggleFormat={email.body_html && plainText ? () => { dismissHighlight(highlight || ''); setChosenView(formatted ? 'text' : 'html'); } : undefined}
         showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
         reply={handleReply} forward={handleForward} />
       <div className="flex-1 overflow-y-auto min-h-0">
@@ -377,7 +422,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
                 {email.body_text.slice(passage.start, passage.end)}
               </mark>
               {email.body_text.slice(passage.end)}
-            </> : email.body_text || 'No content'}
+            </> : plainText || 'No content'}
           </div>
         )}
         <div className="p-4">
@@ -434,10 +479,12 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
           </div>
         ) : null}
         {!loadingAttachments && <MailActions email={email} account={currentAccount.id} folder={currentFolder}
-          messageId={currentMessageId} attachments={attachments} html={sanitizedHtml} />}
+          messageId={currentMessageId} attachments={attachments} html={sanitizedHtml} wanted={wantedAction} />}
         </div>
       </div>
 
+      {smartSuggest && <SmartSuggestCard subject={subject} from={from} date={date} read={() => plainText}
+        held={!!onCloseAsk || composeOpen} act={actOnSuggestion} />}
       {onCloseAsk && <AskPanel scope="This message" onClose={onCloseAsk}
         sources={[{ subject, from, date, read: async () => email.body_text || htmlBodyElement?.innerText || '' }]}
         onReset={() => setCitation('')} onSource={(_, answer) => { dismissHighlight(''); setCitation(answer); }} />}

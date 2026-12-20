@@ -30,6 +30,9 @@ import AssistantPanes from './dashboard/AssistantPanes';
 import DashboardTabList, { DeveloperToolbar } from './dashboard/DashboardTabList';
 import Rail from './dashboard/Rail';
 import FolderTreePane from './folderTree/FolderTreePane';
+import FolderPaneBar from './folderTree/FolderPaneBar';
+import { toggledFolderPane } from './folderTree/folderPane';
+import { useFolderPane } from './folderTree/useFolderPane';
 import SearchScreen from './search/SearchScreen';
 import WorkbenchScreens from './dashboard/WorkbenchScreens';
 import {
@@ -237,6 +240,15 @@ const Dashboard: React.FC = () => {
     handleEmailBottomResizeStart,
   } = useDashboardResizers(initialEmailListWidth(layout));
 
+  // The folders beside the mail list: their width, and whether they show at all.
+  const { pane: folderPane, change: changeFolderPane } = useFolderPane();
+  const [folderPaneElement, setFolderPaneElement] = useState<HTMLElement | null>(null);
+  // Mail, pressed while already on Mail, hides and shows the folders.
+  const chooseRailTab = (tab: string) => {
+    if (tab === EMAIL_TAB && activeTab === EMAIL_TAB) changeFolderPane(toggledFolderPane);
+    else setActiveTab(tab);
+  };
+
   const showDeveloperToolbar = railShown && isDeveloperTab(activeTab);
   const openNewAccount = () => {
     setOffer(null);
@@ -278,7 +290,7 @@ const Dashboard: React.FC = () => {
       />
 
       <div className="flex flex-1 min-h-0">
-      {railShown && <Rail activeTab={activeTab} onTabChosen={setActiveTab} />}
+      {railShown && <Rail activeTab={activeTab} onTabChosen={chooseRailTab} foldersOpen={folderPane.open} />}
       <div
         className={'flex-1 flex flex-col h-full min-h-0 min-w-0 ' +
           (railShown && (activeTab === EMAIL_TAB || activeTab === PROCESS_TAB) ? '' :
@@ -315,9 +327,11 @@ const Dashboard: React.FC = () => {
               onEmailSelect={setSelectedEmailContext}
               pendingDeepLink={pendingDeepLink}
               onPendingDeepLinkConsumed={() => setPendingDeepLink(null)}
-              folderTree={
-                railShown && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} />
-              }
+              folderTree={railShown && <>
+                {folderPane.open && <FolderTreePane currentFolder={currentFolder} setCurrentFolder={setCurrentFolder}
+                  width={folderPane.width} paneRef={setFolderPaneElement} onHide={() => changeFolderPane(toggledFolderPane)} />}
+                <FolderPaneBar pane={folderPane} change={changeFolderPane} paneElement={folderPaneElement} />
+              </>}
             />
 
             {assistantOnEmailTab && (

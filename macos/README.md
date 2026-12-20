@@ -196,11 +196,62 @@ undo the override. The dashboard remembers the view and account-specific sender
 preferences (hashed keys) locally. Grouping does not move or mark messages.
 **Process** still offers one-at-a-time and batch decisions.
 
+### Folders beside the mail list
+
+Drag the bar between the folders and the mail list to make the folders wider or
+narrower. Drag it far to the left to hide them, and back to the right to show them.
+**Hide folders**, below the last folder, puts them away with one press. Pressing
+**Mail** in the rail while you are already on Mail hides and shows them, and the small
+arrow on that button says which. The width and whether the folders show
+are remembered.
+
+### Smart suggest
+
+A mail left open for five seconds gets a small card in the reader's bottom right
+corner: **Suggest a next action?** Press **Suggest** and the assistant model on this Mac
+reads the mail and names one next action with its reason: reply, forward, make it a
+task, find a time to meet, delete it, or nothing to do. The card then carries one button
+that starts that action. Nothing is asked of the model before you press Suggest, and
+nothing is done to the mail before you press the button. Delete moves the mail to the
+trash folder with the same Undo as the Delete key.
+
+The sparkle in the bar above a mail turns smart suggest off and on, and so does **Turn
+off** on the card. The choice is remembered. It needs an assistant model chosen in
+Settings → Models; without one the card says so and opens that window. It shows beside
+the mail list only, not on the Search or Process screens.
+
+### Reading modes
+
+The three-part switch above a message sets how every message opens. The choice is
+remembered.
+
+- **Full** shows each message as it was sent, images included. A sender can tell when
+  you open a message, because its images load from their server.
+- **Safe** is the default. Messages keep their layout, and images are held back until
+  you choose **Show images** for that message. Images a message would load as a
+  background are held back too.
+- **Very safe** shows plain text only. A link shows the address it really goes to. A
+  message sent without a plain-text part has its words taken from its layout, without
+  showing it.
+
+**Show images**, **HTML** and **Plain text** change the open message only. The next
+message opens as the mode says.
+
 ### Reading and printing mail
 
 In Mail and Process, use **Pop out** to keep a read-only copy of a message open while moving through the inbox. Each copy has its own **Keep on Top** checkbox. **Full screen** opens a separate reader that closes when you exit full screen. Both views use the displayed message without fetching remote images. Some images may appear as text labels.
 
 Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the subject, sender, recipients, date and message text. It omits images, attachments and app controls. You can save a PDF or cancel in the dialog.
+
+### Deleting mail
+
+With a message open, press **Delete** (or fn-Delete) to move it to the account's trash
+folder. The next message in the list opens in its place. The trash button on a row does
+the same. A one-line notice appears at once with an **Undo** button, and stays for eight
+seconds, or longer while the pointer is on it. Undo puts the message back and opens it
+again. Nothing is deleted permanently this way. A message already in the trash folder asks
+for confirmation first, and that deletion cannot be undone. The key does nothing while you
+are typing in a field.
 
 ## Share an account listing on this Mac
 

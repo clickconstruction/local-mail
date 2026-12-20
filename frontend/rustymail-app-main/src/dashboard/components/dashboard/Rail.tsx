@@ -8,7 +8,7 @@
 
 import { useSuggestedMoves } from '../nativeToolActions';
 import React from 'react';
-import { Cable, Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
+import { Cable, ChevronLeft, ChevronRight, Hourglass, Inbox, ListChecks, Mail, Search, Wrench, type LucideIcon } from 'lucide-react';
 import {
   CONNECT,
   DEVELOPER_TABS,
@@ -32,20 +32,30 @@ const ICONS: Record<string, LucideIcon> = {
 interface RailProps {
   activeTab: string;
   onTabChosen: (tab: string) => void;
+  /** Whether the folders beside the mail list are showing. Pressing Mail while on Mail hides and shows them. */
+  foldersOpen?: boolean;
 }
 
-const RailButton: React.FC<{ badge?: number; label: string; icon: LucideIcon; isActive: boolean; onClick: () => void }> = ({
+const RailButton: React.FC<{
+  badge?: number; label: string; icon: LucideIcon; isActive: boolean; onClick: () => void;
+  // Set on a screen's own button when pressing it again hides and shows a pane.
+  paneOpen?: boolean; paneName?: string;
+}> = ({
   label,
   badge = 0,
   icon: Icon,
   isActive,
   onClick,
+  paneOpen,
+  paneName,
 }) => (
   <button
     type="button"
     onClick={onClick}
     aria-current={isActive ? 'page' : undefined}
-    className={`flex w-full flex-col items-center gap-1 rounded-md px-1 py-2 text-[11px] transition-colors ${
+    aria-expanded={paneOpen}
+    title={paneOpen === undefined ? undefined : `${paneOpen ? 'Hide' : 'Show'} ${paneName}`}
+    className={`relative flex w-full flex-col items-center gap-1 rounded-md px-1 py-2 text-[11px] transition-colors ${
       isActive ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
     }`}
   >
@@ -55,10 +65,13 @@ const RailButton: React.FC<{ badge?: number; label: string; icon: LucideIcon; is
         aria-label={`${badge} suggested inbox moves`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
     {label}
+    {paneOpen !== undefined && (paneOpen
+      ? <ChevronLeft aria-hidden className="absolute right-0.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+      : <ChevronRight aria-hidden className="absolute right-0.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />)}
   </button>
 );
 
-const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => {
+const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen, foldersOpen }) => {
   const count = useSuggestedMoves();
   return (
   <nav
@@ -74,6 +87,8 @@ const Rail: React.FC<RailProps> = ({ activeTab, onTabChosen }) => {
         icon={ICONS[tab.value]}
         isActive={activeTab === tab.value}
         onClick={() => onTabChosen(tab.value)}
+        paneOpen={tab.value === EMAIL_TAB && activeTab === EMAIL_TAB ? foldersOpen : undefined}
+        paneName="folders"
       />
     ))}
     <div className="mt-auto space-y-1">

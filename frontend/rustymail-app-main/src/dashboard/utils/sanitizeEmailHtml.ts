@@ -5,6 +5,7 @@
 
 import DOMPurify from 'dompurify';
 import { API_BASE_URL } from '../../config/api';
+import { styleWithoutFetches } from '../components/reader/readingMode';
 import { revealHiddenStyle } from './revealHiddenStyle';
 
 export interface SanitizeEmailOptions {
@@ -123,6 +124,17 @@ function revealHiddenText(node: Element): void {
   }
 }
 
+function holdBackStyleFetches(node: Element): void {
+  const style = node.getAttribute('style');
+  if (!style) return;
+  const kept = styleWithoutFetches(style);
+  if (kept) {
+    node.setAttribute('style', kept);
+  } else {
+    node.removeAttribute('style');
+  }
+}
+
 /** Holds an inline image URL that must be fetched with the API key. */
 export const AUTH_SRC_ATTRIBUTE = 'data-auth-src';
 
@@ -175,6 +187,8 @@ export function sanitizeEmailHtml(html: string, options: SanitizeEmailOptions): 
       node.setAttribute('rel', 'noopener noreferrer');
     }
     if (node instanceof Element) {
+      // Held-back images include the ones a style would load as a background.
+      if (!showImages) holdBackStyleFetches(node);
       revealHiddenText(node);
       neutralizeContrastAttrs(node);
     }
