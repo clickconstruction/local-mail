@@ -94,6 +94,16 @@ private struct StatusBar: View {
                 Button("Back to Mail") { model.reloadDashboard() }
                     .help("Leave Microsoft's sign-in page without finishing")
             }
+            // Shown in every state, so a copy under test can always be told from another.
+            if let version = AppInfo.versionLine() {
+                Text(version)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help("The version of \(AppInfo.name()) that is running")
+                    .accessibilityLabel("\(AppInfo.name()) \(version)")
+            }
         }
         .font(.callout)
         .controlSize(.small)
