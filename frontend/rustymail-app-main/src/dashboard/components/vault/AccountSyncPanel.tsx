@@ -8,7 +8,7 @@
 // one needed. Only syncing needs the Todo Tooling sign-in; the recovery key,
 // exporting and importing work without it.
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useAccount } from '@/contexts/AccountContext';
 import MoreVaultActions from './MoreVaultActions';
 import RecoveryKeyBox from './RecoveryKeyBox';
@@ -19,7 +19,6 @@ import VaultSignInForm from './VaultSignInForm';
 import { useVaultStatus } from './useVault';
 import { useShownRecoveryKey } from './useVaultSecrets';
 import { changedAccounts, vaultStanding } from './vaultLogic';
-import { takeAccountSyncAsk } from './showAccountSync';
 import { TONE } from './vaultStyles';
 import type { SyncReport, VaultStatus } from './vaultTypes';
 
@@ -56,15 +55,8 @@ const Steps: React.FC<{ status: VaultStatus }> = ({ status }) => {
 const AccountSyncPanel: React.FC = () => {
   const { data: status, isError } = useVaultStatus();
   const standing = status ? vaultStanding(status) : null;
-  // Another screen's link here is answered once the steps are drawn, so the
-  // section is scrolled to at its full height.
-  const section = useRef<HTMLElement>(null);
-  const isDrawn = Boolean(status) || isError;
-  useEffect(() => {
-    if (isDrawn && takeAccountSyncAsk()) section.current?.scrollIntoView({ block: 'start' });
-  }, [isDrawn]);
   return (
-    <section ref={section} className="rounded-lg border border-border bg-card p-5" data-testid="account-sync">
+    <section className="rounded-lg border border-border bg-card p-5" data-testid="account-sync">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-medium">Account sync</h2>
         {standing && (

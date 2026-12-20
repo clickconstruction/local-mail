@@ -4,13 +4,13 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // Another screen asking for the Account sync section, such as the empty
-// Accounts screen's link to it. The asker opens the Connect screen; the section
-// scrolls itself into view once it has drawn its steps, because it sits below
-// the app connections and grows when its status arrives.
+// Accounts screen's link to it. The asker opens the Connect screen, which
+// scrolls to the section once the whole screen is drawn: the section sits below
+// the app connections, and both arrive after the screen opens.
 
 let isAskedFor = false;
 
-/** Asks the Account sync section to scroll into view the next time it is drawn. */
+/** Asks the Connect screen to scroll to Account sync the next time it is drawn. */
 export function askForAccountSync(): void {
   isAskedFor = true;
 }

@@ -6,13 +6,24 @@
 // The Connect screen: the other apps this one talks to.
 
 import { NativeTools } from '../NativeTools';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import AccountSyncPanel from '../vault/AccountSyncPanel';
+import { takeAccountSyncAsk } from '../vault/showAccountSync';
+import { useVaultStatus } from '../vault/useVault';
 import AppConnectionCard from './AppConnectionCard';
 import { useConnections } from './useConnections';
 
 const ConnectScreen: React.FC = () => {
   const { data: connections, isError } = useConnections();
+  // Another screen's link to Account sync is answered once everything above the
+  // section and the section's own steps are drawn. Either can arrive last, and
+  // scrolling before both leaves the section short or pushed back down.
+  const vault = useVaultStatus();
+  const accountSync = useRef<HTMLDivElement>(null);
+  const isDrawn = (Boolean(connections) || isError) && (Boolean(vault.data) || vault.isError);
+  useEffect(() => {
+    if (isDrawn && takeAccountSyncAsk()) accountSync.current?.scrollIntoView({ block: 'start' });
+  }, [isDrawn]);
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 overflow-y-auto" data-testid="connect-screen">
       <div>
@@ -22,7 +33,9 @@ const ConnectScreen: React.FC = () => {
       <NativeTools action="setupClaude" />
       {isError && <p className="text-sm text-destructive">The connections could not be read.</p>}
       {connections?.map((connection) => <AppConnectionCard key={connection.app} connection={connection} />)}
-      <AccountSyncPanel />
+      <div ref={accountSync}>
+        <AccountSyncPanel />
+      </div>
     </div>
   );
 };
