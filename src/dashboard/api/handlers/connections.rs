@@ -4,18 +4,21 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 //! The Connect screen: the other apps this one talks to. Today that is Todo
-//! Tooling. Each is off until turned on here. A token is taken in, tried and kept
-//! encrypted; it is never given back.
+//! Tooling. Each is off until turned on here. A token is taken in, or made by
+//! signing in, tried and kept encrypted; it is never given back.
 
 use super::*;
 use crate::dashboard::services::encryption::CredentialEncryption;
 use crate::dashboard::services::todo_mirror::connection::{self, ConnectError, TODO_TOOLING_APP};
+use crate::dashboard::services::vault::remote::TodoToolingApi;
+use crate::dashboard::services::vault::sync::computer_name;
 
 impl From<ConnectError> for ApiError {
     fn from(error: ConnectError) -> Self {
         match error {
             ConnectError::Invalid(message) => ApiError::BadRequest(message),
             ConnectError::Refused(refusal) => ApiError::BadRequest(refusal.to_string()),
+            ConnectError::SignIn(refusal) => refusal.into(),
             ConnectError::Cache(e) => ApiError::InternalError(e.to_string()),
         }
     }
@@ -65,6 +68,36 @@ pub async fn connect_app(
         &CredentialEncryption::new(),
         &body.url,
         &body.token,
+    )
+    .await?;
+    // Bring the lists into step right away, so the owner sees it working.
+    mirror_in_background(&state);
+    connection_view(&state).await
+}
+
+#[derive(Deserialize)]
+pub struct AppSignInRequest {
+    email: String,
+    password: String,
+}
+
+/// POST /connections/{app}/sign-in — connects by signing in to the app once, so
+/// this computer gets a token of its own without the owner fetching one. The
+/// password is passed on and not kept.
+pub async fn sign_in_to_app(
+    state: Data<DashboardState>,
+    path: web::Path<String>,
+    body: web::Json<AppSignInRequest>,
+) -> Result<impl Responder, ApiError> {
+    known_app(&path)?;
+    let api = TodoToolingApi::from_env()?;
+    connection::connect_by_signing_in(
+        &state.cache_service,
+        &CredentialEncryption::new(),
+        &api,
+        &body.email,
+        &body.password,
+        &computer_name(),
     )
     .await?;
     // Bring the lists into step right away, so the owner sees it working.

@@ -173,6 +173,10 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             web::put().to(handlers::switch_app),
         )
         .route(
+            "/connections/{app}/sign-in",
+            web::post().to(handlers::sign_in_to_app),
+        )
+        .route(
             "/connections/{app}",
             web::delete().to(handlers::disconnect_app),
         )

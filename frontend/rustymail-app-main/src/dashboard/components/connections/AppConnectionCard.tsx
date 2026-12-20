@@ -3,15 +3,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// One app this one can talk to: the switch that turns it on, how the connection
-// stands, and the buttons to connect, try, change and remove it.
+// One app this one can talk to: what connecting it gets you, the way to
+// connect it (signing in, or a token of your own), and, once connected, how the
+// connection stands, the switch that pauses it and the buttons to try, redo
+// and remove it.
 
 import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import ConnectForm from './ConnectForm';
-import { canDisconnect, canSwitch, connectionStanding, type ConnectionTone } from './connectionLogic';
+import SignInConnectForm from './SignInConnectForm';
+import { canDisconnect, canSwitch, connectionStanding, showsSwitch, type ConnectionTone } from './connectionLogic';
 import { useDisconnect, useSwitchApp, useTestConnection } from './useConnections';
 import type { AppConnection } from './connectionTypes';
 
@@ -73,7 +76,7 @@ const Connected: React.FC<{ connection: AppConnection; onChange: () => void }> =
             {tryIt.isPending ? 'Trying…' : 'Test'}
           </Button>
           <Button size="sm" variant="outline" onClick={onChange}>
-            Change token
+            Connect again
           </Button>
           {canDisconnect(connection) && (
             <Button size="sm" variant="ghost" onClick={() => setIsAskingToDisconnect(true)}>
@@ -86,7 +89,7 @@ const Connected: React.FC<{ connection: AppConnection; onChange: () => void }> =
   );
 };
 
-// The switch that turns the app on or off. Off is how every app starts.
+// The switch that pauses a connection and resumes it.
 const OnOff: React.FC<{ connection: AppConnection }> = ({ connection }) => {
   const switchApp = useSwitchApp();
   const label = `Use ${connection.name}`;
@@ -103,12 +106,34 @@ const OnOff: React.FC<{ connection: AppConnection }> = ({ connection }) => {
         <span>{label}</span>
       </label>
       {!connection.enabled && (
-        <p className="mt-2 text-muted-foreground">Off. Nothing is sent to {connection.name} until you turn it on.</p>
+        <p className="mt-2 text-muted-foreground">
+          Paused. Nothing is sent to {connection.name} until you turn it on; your connection is kept.
+        </p>
       )}
       {switchApp.error && (
         <p className="mt-2 text-destructive" role="alert">{switchApp.error.message}</p>
       )}
     </div>
+  );
+};
+
+// Connecting: by signing in where the app allows it, or with a token of the
+// owner's own. Either way one press connects; nothing has to be switched on first.
+const SetUp: React.FC<{ connection: AppConnection; onDone: () => void; onCancel?: () => void }> = ({
+  connection,
+  onDone,
+  onCancel,
+}) => {
+  const [isUsingToken, setIsUsingToken] = useState(!connection.signs_in);
+  return isUsingToken ? (
+    <ConnectForm
+      connection={connection}
+      onDone={onDone}
+      onCancel={onCancel}
+      onSignIn={connection.signs_in ? () => setIsUsingToken(false) : undefined}
+    />
+  ) : (
+    <SignInConnectForm connection={connection} onDone={onDone} onCancel={onCancel} onUseToken={() => setIsUsingToken(true)} />
   );
 };
 
@@ -123,12 +148,18 @@ const AppConnectionCard: React.FC<{ connection: AppConnection }> = ({ connection
           {standing.label}
         </span>
       </div>
-      <p className="mt-1 break-words text-sm text-muted-foreground">{connection.what_it_does}</p>
-      <OnOff connection={connection} />
-      {!connection.enabled ? null : connection.connected && !isChanging ? (
+      <p className="mt-1 break-words text-sm text-muted-foreground" data-testid="connection-summary">
+        {connection.summary}
+      </p>
+      <details className="mt-2 text-sm text-muted-foreground">
+        <summary className="cursor-pointer select-none">What is sent</summary>
+        <p className="mt-1 break-words">{connection.what_it_does}</p>
+      </details>
+      {showsSwitch(connection) && <OnOff connection={connection} />}
+      {connection.paused ? null : connection.connected && !isChanging ? (
         <Connected connection={connection} onChange={() => setIsChanging(true)} />
       ) : (
-        <ConnectForm
+        <SetUp
           connection={connection}
           onDone={() => setIsChanging(false)}
           onCancel={connection.connected ? () => setIsChanging(false) : undefined}

@@ -9,10 +9,18 @@ export interface AppConnection {
   // What the server calls the app, e.g. todo_tooling.
   app: string;
   name: string;
+  // What connecting gets the owner, in a sentence or two.
+  summary: string;
+  // Everything that is sent to the app, and where.
   what_it_does: string;
+  // Whether the owner can connect by signing in, without a token of their own.
+  signs_in: boolean;
   // Whether the app is in use. Off until turned on here; the server remembers it.
   enabled: boolean;
   connected: boolean;
+  // Whether a connection made here is kept but turned off: turning the app back
+  // on resumes it.
+  paused: boolean;
   // Where it was connected: on this screen, or where the server is started.
   set_in: 'dashboard' | 'settings' | null;
   // Where the app is reached, or would be if it were connected now.
@@ -27,4 +35,13 @@ export interface ConnectInput {
   app: string;
   url: string;
   token: string;
+  // Turn the app on first: connecting is the owner's decision to use it.
+  turnOn: boolean;
+}
+
+export interface SignInInput {
+  app: string;
+  email: string;
+  password: string;
+  turnOn: boolean;
 }

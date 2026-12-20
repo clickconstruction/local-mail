@@ -17,10 +17,16 @@ export interface ConnectionStanding {
 }
 
 export function connectionStanding(connection: AppConnection): ConnectionStanding {
-  if (!connection.enabled) return { label: 'Off', tone: 'off' };
+  if (connection.paused) return { label: 'Paused', tone: 'off' };
   if (!connection.connected) return { label: 'Not connected', tone: 'off' };
   if (connection.last_error) return { label: 'Connected, but not working', tone: 'problem', detail: connection.last_error };
   return { label: 'Connected', tone: 'working' };
+}
+
+// Whether the card shows the switch. An app that was never connected has
+// nothing to switch: connecting it is what turns it on.
+export function showsSwitch(connection: AppConnection): boolean {
+  return connection.connected || connection.paused;
 }
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];

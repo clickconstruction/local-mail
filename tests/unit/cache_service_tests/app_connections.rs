@@ -9,11 +9,13 @@
 use super::mail_search::OWNER;
 use super::*;
 use crate::todo_tooling_stand_in::{with_stand_in, TOKEN};
+use crate::vault_stand_in::{api, with_todo_tooling, EMAIL, PASSWORD};
 use rustymail::dashboard::services::encryption::CredentialEncryption;
 use rustymail::dashboard::services::todo_mirror::connection::{
     self, ConnectError, SetIn, TODO_TOOLING_APP,
 };
 use rustymail::dashboard::services::todo_mirror::{BoardError, NewCard, TaskBoard};
+use rustymail::dashboard::services::vault::VaultError;
 
 const URL_VAR: &str = "TODO_TOOLING_MCP_URL";
 const TOKEN_VAR: &str = "TODO_TOOLING_TOKEN";
@@ -100,6 +102,7 @@ async fn connecting_tries_first_keeps_the_token_encrypted_and_never_gives_it_bac
 
     let not_yet = connection::view(&service).await.unwrap();
     assert_eq!((not_yet.connected, not_yet.set_in), (false, None));
+    assert!(!not_yet.paused, "nothing is kept to resume yet");
     assert_eq!(
         not_yet.url, "https://mcp.todotooling.com/mcp",
         "the address offered to start with"
@@ -333,5 +336,152 @@ async fn an_app_is_off_until_turned_on_and_stays_as_it_was_left() {
         !service.app_is_on("another_app").await.unwrap(),
         "one app's switch is not another's"
     );
+    cleanup_test_db(test_name);
+}
+
+#[actix_web::test]
+#[serial]
+async fn signing_in_makes_this_computer_a_token_and_connects_with_it() {
+    let test_name = "app_connections_sign_in";
+    cleanup_test_db(test_name);
+    settings_unset();
+    let service = setup_service_with_account(test_name, OWNER).await;
+    let (board_url, seen, board_handle) = with_stand_in().await;
+    let (api_url, kept, api_handle) = with_todo_tooling().await;
+    let todo_tooling = api(&api_url);
+    // Where the cards go, without a token of the settings' own.
+    std::env::set_var(URL_VAR, &board_url);
+    const COMPUTER: &str = "the study Mac";
+
+    // Off, nothing is sent: not even the email and password.
+    let while_off = connection::connect_by_signing_in(
+        &service,
+        &encryption(),
+        &todo_tooling,
+        EMAIL,
+        PASSWORD,
+        COMPUTER,
+    )
+    .await;
+    assert!(
+        matches!(&while_off, Err(ConnectError::Invalid(why)) if why.contains("Turn Todo Tooling on")),
+        "{while_off:?}"
+    );
+    assert_eq!(kept.lock().unwrap().sessions_made, 0);
+    connection::turn(&service, true).await.unwrap();
+
+    // A wrong password makes no token and keeps nothing.
+    let wrong = connection::connect_by_signing_in(
+        &service,
+        &encryption(),
+        &todo_tooling,
+        EMAIL,
+        "wrong",
+        COMPUTER,
+    )
+    .await;
+    assert!(
+        matches!(&wrong, Err(ConnectError::SignIn(VaultError::Refused(_)))),
+        "{wrong:?}"
+    );
+    assert!(kept.lock().unwrap().tokens.is_empty());
+
+    // A token the cards' address will not take is taken back out of Todo Tooling,
+    // and the session is ended all the same.
+    let not_taken = connection::connect_by_signing_in(
+        &service,
+        &encryption(),
+        &todo_tooling,
+        EMAIL,
+        PASSWORD,
+        COMPUTER,
+    )
+    .await;
+    assert!(
+        matches!(
+            &not_taken,
+            Err(ConnectError::Refused(BoardError::Refused(_)))
+        ),
+        "{not_taken:?}"
+    );
+    {
+        let kept = kept.lock().unwrap();
+        assert_eq!(kept.sessions_made, 1);
+        assert!(kept.tokens.is_empty(), "the token was left behind");
+        assert!(kept.open_sessions.is_empty(), "the session was left open");
+    }
+    assert!(service
+        .connection(TODO_TOOLING_APP)
+        .await
+        .unwrap()
+        .is_none());
+
+    // Signing in connects: the token is this computer's own, of the kind the
+    // cards need, named for the computer, and kept encrypted here.
+    seen.lock().unwrap().accepts_made_tokens = true;
+    connection::connect_by_signing_in(
+        &service,
+        &encryption(),
+        &todo_tooling,
+        &format!(" {EMAIL} "),
+        PASSWORD,
+        COMPUTER,
+    )
+    .await
+    .unwrap();
+    {
+        let kept = kept.lock().unwrap();
+        assert_eq!(kept.tokens.len(), 1);
+        assert_eq!(
+            kept.scopes.values().collect::<Vec<_>>(),
+            vec!["full"],
+            "the kind of token the cards need"
+        );
+        assert_eq!(
+            kept.token_names.last().map(String::as_str),
+            Some("Local Mail task cards on the study Mac")
+        );
+        assert!(kept.open_sessions.is_empty(), "the session was left open");
+    }
+    let stored = service.connection(TODO_TOOLING_APP).await.unwrap().unwrap();
+    assert!(
+        stored.token.starts_with("ENC:v1:") && !stored.token.contains("tt_"),
+        "{}",
+        stored.token
+    );
+    assert_eq!(stored.url, board_url);
+    let view = connection::view(&service).await.unwrap();
+    assert_eq!(
+        (view.connected, view.set_in, view.signs_in),
+        (true, Some(SetIn::Dashboard), true)
+    );
+    assert!(view.summary.contains("Todo Tooling board"));
+    assert!(view.summary.contains("The email itself is not sent"));
+
+    // Turned off, the connection is kept for turning back on, and says so.
+    connection::turn(&service, false).await.unwrap();
+    let paused = connection::view(&service).await.unwrap();
+    assert_eq!(
+        (paused.enabled, paused.connected, paused.paused),
+        (false, false, true)
+    );
+    connection::turn(&service, true).await.unwrap();
+    assert!(!connection::view(&service).await.unwrap().paused);
+    let shown = serde_json::to_string(&view).unwrap();
+    assert!(
+        !shown.contains("tt_") && !shown.contains(PASSWORD) && !shown.contains("ENC:"),
+        "{shown}"
+    );
+
+    // The mirror reaches Todo Tooling with the token that was made.
+    let board = connection::board(&service, &encryption()).await.unwrap();
+    assert_eq!(
+        board.create(&a_card()).await.unwrap().title,
+        "Price the levelers"
+    );
+
+    settings_unset();
+    board_handle.stop(true).await;
+    api_handle.stop(true).await;
     cleanup_test_db(test_name);
 }

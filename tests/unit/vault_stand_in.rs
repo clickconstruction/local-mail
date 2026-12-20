@@ -111,6 +111,26 @@ async fn make_token(request: HttpRequest, body: web::Json<Value>, kept: Shared) 
     HttpResponse::Created().finish()
 }
 
+/// Deletes a token by its hash, as its owner can while signed in.
+async fn remove_token(
+    request: HttpRequest,
+    query: web::Query<HashMap<String, String>>,
+    kept: Shared,
+) -> HttpResponse {
+    let mut kept = kept.lock().unwrap();
+    if !kept.open_sessions.contains(&bearer(&request)) {
+        return HttpResponse::Unauthorized().finish();
+    }
+    let hash = query
+        .get("token_hash")
+        .and_then(|filter| filter.strip_prefix("eq."))
+        .unwrap_or_default()
+        .to_string();
+    kept.tokens.remove(&hash);
+    kept.scopes.remove(&hash);
+    HttpResponse::NoContent().finish()
+}
+
 async fn vault_function(
     request: HttpRequest,
     function: web::Path<String>,
@@ -181,6 +201,7 @@ pub async fn with_todo_tooling() -> (String, Arc<Shared>, actix_web::dev::Server
             .route("/auth/v1/token", web::post().to(sign_in))
             .route("/auth/v1/logout", web::post().to(sign_out))
             .route("/rest/v1/api_tokens", web::post().to(make_token))
+            .route("/rest/v1/api_tokens", web::delete().to(remove_token))
             .route("/rest/v1/rpc/{function}", web::post().to(vault_function))
     })
     .bind(("127.0.0.1", 0))
