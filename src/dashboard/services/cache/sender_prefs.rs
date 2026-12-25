@@ -200,9 +200,11 @@ impl CacheService {
                 .bind(&domain)
                 .bind(now)
             } else {
-                sqlx::query("DELETE FROM grouped_sender_domains WHERE account_id = ? AND domain = ?")
-                    .bind(account)
-                    .bind(&domain)
+                sqlx::query(
+                    "DELETE FROM grouped_sender_domains WHERE account_id = ? AND domain = ?",
+                )
+                .bind(account)
+                .bind(&domain)
             };
             change.execute(&mut *tx).await?;
         }

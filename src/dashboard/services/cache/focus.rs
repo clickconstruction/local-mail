@@ -254,9 +254,8 @@ mod tests {
             )
             .unwrap()
         };
-        let news = |prefs: serde_json::Value| {
-            set("a", serde_json::json!({ "news@example.test": prefs }))
-        };
+        let news =
+            |prefs: serde_json::Value| set("a", serde_json::json!({ "news@example.test": prefs }));
         cache
             .change_sender_prefs(&news(serde_json::json!({ "category": "people" })))
             .await
