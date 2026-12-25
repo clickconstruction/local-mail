@@ -12,6 +12,9 @@ import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME 
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
 import type { Group, Rules, Section } from './inbox';
 import { FocusGroup, SenderMenu } from './InboxViews';
+import { BackDot, SnoozeRowButtons, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
+import { snoozeOf, wakeHeading, type RowSnooze } from '../snooze/snoozeRows';
+import { canSnoozeIn, isFreshlyBack } from '../snooze/snoozeState';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
 // whole text out of the page.
@@ -35,6 +38,8 @@ interface EmailRowsProps {
   currentFolder: string;
   handleMoveClick: (email: Email, event: React.MouseEvent) => void;
   handleDeleteEmail: (email: Email, event: React.MouseEvent) => void;
+  /** Snooze on the rows, in a build that has it. */
+  snooze?: RowSnooze;
 }
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
@@ -48,15 +53,24 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   currentFolder,
   handleMoveClick,
   handleDeleteEmail,
+  snooze,
 }) => {
   const renderRows = (emails: Email[]) => emails.map((email, arrayIndex) => {
     const offset = (currentPage - 1) * pageSize;
     const emailIndex = focus ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
+    const state = snooze && snoozeOf(snooze, email);
+    const heading = snooze ? wakeHeading(snooze, email, emails[arrayIndex - 1]) : null;
+    const date = (
+      <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
+        {listDate(email.date, email.internal_date)}
+      </span>
+    );
     return (
-    // One click shows the mail in the reading pane; a double click opens its preview.
+    <React.Fragment key={email.id}>
+    {heading && <WakeHeading>{heading}</WakeHeading>}
+    {/* One click shows the mail in the reading pane; a double click opens its preview. */}
     <div
-      key={email.id}
       className={emailRowClassName(isSelected)}
       aria-current={isSelected ? 'true' : undefined}
       onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
@@ -64,7 +78,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
     >
       {/* Line 1: who and when. The sender gives way to the date, which never wraps. */}
       <div className="flex items-center gap-2">
-        {email.flags.includes('Seen') ? null : (
+        {isFreshlyBack(state) ? <BackDot state={state} /> : email.flags.includes('Seen') ? null : (
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
         <span className="flex-1 min-w-0 truncate text-sm font-semibold">
@@ -74,9 +88,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
                 : 'No recipients')
             : (email.from_name || email.from_address || 'Unknown sender')}
         </span>
-        <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
-          {listDate(email.date, email.internal_date)}
-        </span>
+        {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
       </div>
       {/* Line 2: the subject, with the row's buttons at its end while the mouse is over the row
           or the keyboard is on one of them. relative keeps the clipped buttons inside their row. */}
@@ -89,6 +101,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
           {focus && email.sender_key && (
             <SenderMenu rule={focus.rules[email.sender_key]} setRule={group => focus.setRule(email.sender_key!, group)} />
           )}
+          {snooze && canSnoozeIn(currentFolder) && <SnoozeRowButtons snooze={snooze} email={email} />}
           <button
             onClick={(e) => handleMoveClick(email, e)}
             className={`hover:bg-blue-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
@@ -112,6 +125,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         </div>
       )}
     </div>
+    </React.Fragment>
     );
   });
 

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snooze spike: today and with snooze</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f6f7f9; --card: #ffffff; --ink: #0f172a; --quiet: #64748b; --line: #e2e8f0;
+    --primary: #8b66fb; --amber: #b45309; --amber-wash: rgba(245, 158, 11, 0.12);
+    /* The least size each dashboard is drawn at before it is scaled to its column. */
+    --drawn-width: 1120; --drawn-height: 560;
+    --below-gap: 14;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #020817; --card: #0b1220; --ink: #f8fafc; --quiet: #94a3b8; --line: #1e293b; --amber: #fbbf24; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { padding: 14px 18px 10px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 650; }
+  header p { margin: 2px 0 0; color: var(--quiet); max-width: 78ch; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 18px 10px; }
+  .switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--line); }
+  button { font: inherit; color: inherit; cursor: pointer; border-radius: 7px; border: 1px solid var(--line); background: var(--card); padding: 5px 10px; white-space: nowrap; }
+  button:hover { border-color: var(--quiet); }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .switch button { border-color: transparent; background: transparent; color: var(--quiet); }
+  .switch button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .gap { flex: 1; }
+  #said { min-height: 1.45em; padding: 0 18px 8px; color: var(--amber); }
+  main { display: grid; gap: 14px; padding: 0 18px 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  section { min-width: 0; }
+  main[data-view="before"], main[data-view="after"] { grid-template-columns: minmax(0, 1fr); }
+  main[data-view="before"] #after, main[data-view="after"] #before { display: none; }
+  section h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+  section h2 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--quiet); }
+  #after h2 { color: var(--amber); }
+  .frame { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  #after .frame { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-wash); }
+  iframe { display: block; border: 0; transform-origin: 0 0; }
+  details { margin: 0 18px 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 8px 0 4px; padding-left: 20px; }
+  details li { margin: 3px 0; }
+  kbd { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--page); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Snooze: Local Mail today, and with the spike</h1>
+  <p>Both are the real dashboard from this branch, over pretend mail. Click inside the right-hand one, open a mail and press <kbd>S</kbd>.
+    The buttons below move time along in the right-hand mailbox so a return can be watched.</p>
+</header>
+<div class="bar">
+  <div class="switch" role="group" aria-label="What to show">
+    <button type="button" data-show="both" aria-pressed="true">Side by side</button>
+    <button type="button" data-show="before" aria-pressed="false">Today</button>
+    <button type="button" data-show="after" aria-pressed="false">With snooze</button>
+  </div>
+  <span class="gap"></span>
+  <button type="button" data-do="wake-next" title="The next snoozed mail comes back now, as if its time had come">Skip to the next wake-up</button>
+  <button type="button" data-do="wake-next?missed=1" data-reload title="The next snoozed mail's time passes with the app closed, then the app is opened again">Its time passes while the app is closed</button>
+  <button type="button" data-do="reply" title="A reply arrives on the conversation of the next snoozed mail">A reply arrives</button>
+  <button type="button" data-do="reset" data-reload-both title="Both mailboxes go back to how they started">Start over</button>
+</div>
+<div id="said" role="status"></div>
+<main data-view="both">
+  <section id="before">
+    <h2>Today <span>no snooze: a mail can be read, moved or deleted</span></h2>
+    <div class="frame"><iframe title="Local Mail today"></iframe></div>
+  </section>
+  <section id="after">
+    <h2>With snooze <span>S on an open mail · Shift+S for the Snoozed list</span></h2>
+    <div class="frame"><iframe title="Local Mail with snooze"></iframe></div>
+  </section>
+</main>
+<details>
+  <summary>What is real here, and what is standing in</summary>
+  <ul>
+    <li><strong>Real:</strong> the dashboard's own code from branch <code>spike/snooze</code>, in the layout the Mac app is built with. The left one is built with snooze switched off, so it is today's behaviour, unchanged. The picker, the keys, the times it offers and reads, the Snoozed list, the Undo and the notices are the code that would ship.</li>
+    <li><strong>Standing in:</strong> the mail server. A small Node program answers the dashboard with pretend mail and keeps the snoozes in memory, where the Rust server would keep them in its database. Nothing here talks to a mail account, and restarting the spike forgets everything.</li>
+    <li><strong>Not built:</strong> the Mac notification behind "Notify me" (the choice is kept, nothing is sent), snooze in the Process screen and in Search, and the "Back from snooze" section at the top of Focus.</li>
+    <li>The dashboard asks the stand-in every 3 seconds whether anything came back; the finished feature would be told by the server instead.</li>
+  </ul>
+</details>
+<script>
+  const main = document.querySelector('main');
+  const said = document.querySelector('#said');
+  const frames = { before: document.querySelector('#before iframe'), after: document.querySelector('#after iframe') };
+  const drawn = (name) => Number(getComputedStyle(document.documentElement).getPropertyValue(name));
+
+  // Each dashboard is drawn at one size and scaled to its column, so the two can sit
+  // side by side in a narrow window and still be laid out as the Mac app lays them out.
+  function fit() {
+    for (const frame of Object.values(frames)) {
+      const box = frame.parentElement;
+      if (!box.clientWidth) continue;
+      const width = Math.max(drawn('--drawn-width'), box.clientWidth);
+      const scale = box.clientWidth / width;
+      // As tall as the window leaves room for, so a notice at the foot of a dashboard is in view.
+      const room = window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - drawn('--below-gap');
+      const height = Math.max(drawn('--drawn-height'), room / scale);
+      frame.style.width = width + 'px';
+      frame.style.height = height + 'px';
+      frame.style.transform = `scale(${scale})`;
+      box.style.height = height * scale + 'px';
+    }
+  }
+  new ResizeObserver(fit).observe(main);
+  window.addEventListener('resize', fit);
+
+  for (const button of document.querySelectorAll('[data-show]')) {
+    button.addEventListener('click', () => {
+      main.dataset.view = button.dataset.show;
+      for (const other of document.querySelectorAll('[data-show]')) other.setAttribute('aria-pressed', String(other === button));
+      fit();
+    });
+  }
+
+  const reload = (frame) => { frame.src = frame.src; };
+  for (const button of document.querySelectorAll('[data-do]')) {
+    button.addEventListener('click', async () => {
+      const response = await fetch('/spike/' + button.dataset.do, { method: 'POST' });
+      const answer = await response.json().catch(() => ({}));
+      said.textContent = response.ok ? '' : (answer.error || 'That did not work.') + ' Snooze a mail on the right first.';
+      if (!response.ok) return;
+      if ('reload' in button.dataset) reload(frames.after);
+      if ('reloadBoth' in button.dataset) Object.values(frames).forEach(reload);
+    });
+  }
+
+  fetch('/spike/ports').then((response) => response.json()).then((ports) => {
+    for (const [name, frame] of Object.entries(frames)) frame.src = `http://${location.hostname}:${ports[name]}/`;
+    fit();
+  });
+</script>
+</body>
+</html>

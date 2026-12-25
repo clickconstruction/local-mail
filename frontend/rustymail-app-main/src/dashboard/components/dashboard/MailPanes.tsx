@@ -10,6 +10,7 @@ import EmailBody from '../EmailBody';
 import EmailList, { EmailContext } from '../EmailList';
 import ColumnSplitter from './ColumnSplitter';
 import type { PendingDeepLink } from './useDeepLinkParams';
+import { mailFolder } from '../snooze/snoozeState';
 
 interface MailPanesProps {
   onCloseAsk?: () => void;
@@ -45,7 +46,7 @@ const MailPanes: React.FC<MailPanesProps> = ({
 }) => (
   <div className="flex overflow-hidden min-h-0" style={{ height: `${heightPercent}%` }}>
     {folderTree}
-    <div className="flex flex-1 overflow-hidden min-h-0 min-w-0">
+    <div className="flex flex-1 overflow-hidden min-h-0 min-w-0" data-mail-panes>
     <div className="overflow-hidden min-h-0 min-w-[255px]" style={{ width: `${listWidthPercent}%` }}>
       <EmailList
         currentFolder={currentFolder}
@@ -62,7 +63,7 @@ const MailPanes: React.FC<MailPanesProps> = ({
     <ColumnSplitter isResizing={isResizing} onResizeStart={onResizeStart} className="h-full !w-2 !px-0" />
 
     <div className="overflow-hidden min-h-0 min-w-[260px]" style={{ width: `${100 - listWidthPercent}%` }}>
-      <EmailBody onCloseAsk={onCloseAsk} currentFolder={currentFolder} selectedEmailContext={selectedEmailContext} smartSuggest />
+      <EmailBody onCloseAsk={onCloseAsk} currentFolder={mailFolder(currentFolder)} selectedEmailContext={selectedEmailContext} smartSuggest />
     </div>
     </div>
   </div>

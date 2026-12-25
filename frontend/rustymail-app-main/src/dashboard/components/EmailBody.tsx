@@ -24,6 +24,8 @@ import { useReadingMode } from '../hooks/useReadingMode';
 import { useSmartSuggest } from '../hooks/useSmartSuggest';
 import SmartSuggestCard, { type PressableAction } from './reader/SmartSuggestCard';
 import { DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { snoozeToolFor } from './snooze/snoozeAsk';
+import { SnoozeBanner } from './snooze/SnoozeReader';
 import type { Kind } from './mailActions/planning';
 import { opensFormatted, opensWithImages, readingModeChoice, type ReadingMode } from './reader/readingMode';
 import { authFetch, downloadWithAuth } from '../api/authFetch';
@@ -395,7 +397,8 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
         smartSuggest={smartSuggest ? { on: smartSuggestOn, toggle: toggleSmartSuggest } : undefined}
         toggleFormat={email.body_html && plainText ? () => { dismissHighlight(highlight || ''); setChosenView(formatted ? 'text' : 'html'); } : undefined}
         showImages={formatted && !showImages && /<img\b/i.test(email.body_html || '') ? () => setImagesShownFor(imagesKey) : undefined}
-        reply={handleReply} forward={handleForward} />
+        reply={handleReply} forward={handleForward} snooze={snoozeToolFor(currentFolder, email.uid)} />
+      <SnoozeBanner accountId={currentAccount?.id} folder={currentFolder} uid={email.uid} messageId={email.message_id} />
       <div className="flex-1 overflow-y-auto min-h-0">
         <header className="px-4 py-3">
           <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{subject}</h2>

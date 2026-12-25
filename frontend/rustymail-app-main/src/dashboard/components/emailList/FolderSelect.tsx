@@ -16,6 +16,8 @@ import {
 import type { Account } from '../../../types';
 import { formatFolderName } from './format';
 import type { CachedFolderDetail, CachedFoldersResponse } from './types';
+import { SNOOZE_ON } from '../snooze/snoozeFeature';
+import { SNOOZED_LABEL, SNOOZED_VIEW, isSnoozedView } from '../snooze/snoozeState';
 
 interface FolderSelectProps {
   currentAccount: Account | null;
@@ -36,12 +38,13 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
   getFolderDetail,
   formatSyncTime,
 }) => {
+  const currentName = isSnoozedView(currentFolder) ? SNOOZED_LABEL : formatFolderName(currentFolder);
   return (
     <Select key={currentAccount?.id} value={currentFolder} onValueChange={setCurrentFolder}>
       {/* The closed picker shows the folder's name alone; counts and sync times are in the
           open list. It gives up width before anything else in the toolbar wraps. */}
-      <SelectTrigger className="basis-24 grow max-w-[180px] min-w-24 h-8" title={formatFolderName(currentFolder)}>
-        <SelectValue>{formatFolderName(currentFolder)}</SelectValue>
+      <SelectTrigger className="basis-24 grow max-w-[180px] min-w-24 h-8" title={currentName}>
+        <SelectValue>{currentName}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-[80vh]">
         {foldersLoading ? (
@@ -71,6 +74,7 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
         ) : (
           <SelectItem value="INBOX">Inbox</SelectItem>
         )}
+        {SNOOZE_ON && <SelectItem value={SNOOZED_VIEW}>{SNOOZED_LABEL}</SelectItem>}
       </SelectContent>
     </Select>
   );

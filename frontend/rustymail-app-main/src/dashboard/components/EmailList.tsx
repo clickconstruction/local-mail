@@ -33,6 +33,8 @@ import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
 import { isDeleteKey, DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { isSnoozedView, mailFolder } from './snooze/snoozeState';
+import { useListSnooze } from './snooze/useListSnooze';
 
 export type { EmailContext } from './emailList/types';
 
@@ -175,7 +177,7 @@ const EmailList: React.FC<EmailListProps> = ({
     // Only validate if we have folders data and a current folder
     if (foldersData?.folders && foldersData.folders.length > 0 && currentFolder) {
       // If current folder doesn't exist for this account, switch to INBOX
-      if (!foldersData.folders.includes(currentFolder)) {
+      if (!foldersData.folders.includes(currentFolder) && !isSnoozedView(currentFolder)) {
         console.log(`Folder ${currentFolder} doesn't exist for account ${currentAccount?.email_address}, switching to INBOX`);
         setCurrentFolder('INBOX');
       }
@@ -213,16 +215,18 @@ const EmailList: React.FC<EmailListProps> = ({
     [shownSections, shownEmails]);
 
   const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
-  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, removeEmail, handleMoveToFolder } = useEmailActions({
-    currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
+  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, removeEmail, leaveList, handleMoveToFolder } = useEmailActions({
+    currentAccount, currentFolder: mailFolder(currentFolder), toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
     firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize,
     hideEmail, showEmail, onEmailSelect, setFolderMovePopup });
+  const snooze = useListSnooze({ currentAccount, currentFolder, setCurrentFolder, toast, listRef, visibleEmails, selectedUid, previewed: selectedEmail,
+    firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize, leaveList, showEmail, onEmailSelect });
 
-  const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
+  const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder: mailFolder(currentFolder) });
 
   // Auto-sync when cache is empty for the current account/folder combination
   useEffect(() => {
-    if (!currentAccount || focused || data?.sections) return;
+    if (!currentAccount || focused || data?.sections || isSnoozedView(currentFolder)) return;
 
     // Create unique key for this account+folder combination
     const cacheKey = `${currentAccount.id}:${currentFolder}`;
@@ -400,14 +404,15 @@ const EmailList: React.FC<EmailListProps> = ({
           </Button>
           <SyncStatusPanel
             accountId={currentAccount?.id}
-            folder={currentFolder}
-            folderLastSync={getFolderDetail(currentFolder)?.last_sync}
+            folder={mailFolder(currentFolder)}
+            folderLastSync={getFolderDetail(mailFolder(currentFolder))?.last_sync}
             onSyncComplete={() => { refetch(); refetchFolders(); }}
           />
         </div>
       </CardHeader>
 
-      {inbox && <InboxSwitch view={view} choose={chooseView} />}
+      {inbox && <InboxSwitch view={view} choose={chooseView} extra={snooze.chip} />}
+      {snooze.bar}
       {/* Search Input */}
       {searchVisible && (
         <EmailSearchBar searchQuery={searchQuery} focusCount={focused ? data?.count ?? 0 : undefined}
@@ -427,13 +432,13 @@ const EmailList: React.FC<EmailListProps> = ({
           <>
             {visibleEmails.length === 0 && (
               <p className="p-6 text-center text-sm text-muted-foreground">
-                {searchQuery ? 'No matching mail.' : 'No mail downloaded in this folder yet.'}
+                {searchQuery ? 'No matching mail.' : snooze.viewing ? 'Nothing is snoozed. Press S on a mail in the Inbox to put it away until later.' : 'No mail downloaded in this folder yet.'}
               </p>
             )}
             <EmailRows key={listKey + view + currentPage}
               focus={shownSections ? { sections: shownSections, rules, filtering: !!searchQuery.trim(), setRule,
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} snooze={snooze.rows} />
 
             {/* Pagination */}
             {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
@@ -478,6 +483,7 @@ const EmailList: React.FC<EmailListProps> = ({
       )}
     </Card>
 
+    {snooze.layer}
     {/* Folder Move Popup */}
     {folderMovePopup && foldersData && (
       <FolderMovePopup folderMovePopup={folderMovePopup} foldersData={foldersData} currentFolder={currentFolder} handleMoveToFolder={handleMoveToFolder} />
