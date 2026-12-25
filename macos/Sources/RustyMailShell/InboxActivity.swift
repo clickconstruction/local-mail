@@ -20,15 +20,19 @@ public struct MailActivity: Sendable {
     public let health: Health
     public let now: Int
     public let interval: Int
+    /// False while no mail account is set up, when there is no sign-in to speak of.
+    public let hasAccounts: Bool
+    static let addAccount = "Add an account in Accounts"
     public var hour: Int { rows.reduce(0) { $0 + $1.hour } }
     public var day: Int { rows.reduce(0) { $0 + $1.day } }
     private var oldestCheck: Int? { rows.compactMap(\.checked).min() }
 
     public init(_ snapshot: [InboxActivity]?, paused: Bool, interval: Int, waitingSince: Date,
-                at date: Date = Date()) {
+                hasAccounts: Bool = true, at date: Date = Date()) {
         let now = Int(date.timeIntervalSince1970)
         self.now = now
         self.interval = interval
+        self.hasAccounts = hasAccounts
         let rows = snapshot ?? []
         self.rows = rows
         let failures = rows.filter(\.failed).count
@@ -86,15 +90,24 @@ public struct MailActivity: Sendable {
         case .syncing: return "Downloading…"
         case .failed, .late: return "See details"
         case .unavailable: return "Retrying automatically"
-        case .empty: return "Add an account in Accounts"
+        case .empty: return Self.addAccount
         case .waiting, .resuming: return "Checks every " + cadence
         case .paused:
             if let last = rows.compactMap(\.checked).max() { return "Last inbox check " + age(last) }
-            return "Sign-in stays active"
+            return hasAccounts ? "Sign-in stays active" : Self.addAccount
         }
     }
 
-    public var cadence: String {
+    /// How long ago an inbox last finished a check, to finish a sentence. Nil before the
+    /// first check, and when the stamp is ahead of this Mac's clock.
+    public var lastCheck: String? {
+        guard let last = rows.compactMap(\.checked).max(), last <= now + 60 else { return nil }
+        return age(last)
+    }
+
+    public var cadence: String { Self.cadence(interval) }
+
+    public static func cadence(_ interval: Int) -> String {
         if interval % 3600 == 0 { return interval == 3600 ? "hour" : "\(interval / 3600) hours" }
         if interval % 60 == 0 { return interval == 60 ? "minute" : "\(interval / 60) minutes" }
         return "\(interval) seconds"
