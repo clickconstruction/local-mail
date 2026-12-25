@@ -23,8 +23,10 @@ export function emailRowClassName(isSelected: boolean): string {
 // The move and delete buttons leave the whole line to the subject until the mouse is
 // over the row or the keyboard is on one of them. They are clipped, never display:none,
 // so Tab still reaches them, and focus on either brings both back into the line.
+// They also stay while a menu one of them opened is showing: the menu hangs from its
+// button, and would jump across the list if the button were clipped away under it.
 export const ROW_BUTTONS_CLASS_NAME =
-  'flex items-center gap-1 flex-shrink-0 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only';
+  'flex items-center gap-1 flex-shrink-0 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only group-has-[[data-state=open]]:not-sr-only';
 
 // A ring in the theme's colour marks the button the keyboard is on.
 export const ROW_BUTTON_FOCUS_CLASS_NAME = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

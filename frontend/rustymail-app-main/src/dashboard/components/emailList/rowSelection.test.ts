@@ -61,6 +61,10 @@ test('the row buttons show while the mouse is over the row or the keyboard is on
   assert.ok(names.includes('group-has-[:focus-visible]:not-sr-only'));
 });
 
+test('the row buttons stay while a menu opened from one of them is showing', () => {
+  assert.ok(ROW_BUTTONS_CLASS_NAME.split(' ').includes('group-has-[[data-state=open]]:not-sr-only'));
+});
+
 test('a row button the keyboard is on is marked with the theme ring', () => {
   const names = ROW_BUTTON_FOCUS_CLASS_NAME.split(' ');
   assert.ok(names.includes('focus-visible:ring-2'));

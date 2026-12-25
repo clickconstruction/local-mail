@@ -12,6 +12,8 @@ import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME 
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
 import type { Group, Rules, Section } from './inbox';
 import { FocusGroup, SenderMenu } from './InboxViews';
+import { GROUP_OPEN_ROWS } from '../senders/senderConfig';
+import { GroupRow, PriorityMark, type SenderRowsFeature } from '../senders/GroupRow';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
 // whole text out of the page.
@@ -25,6 +27,8 @@ interface EmailRowsProps {
     setRule: (key: string, group?: Group) => void;
     go: (group: Group, page: number) => void;
   };
+  /** Sender controls: grouped senders as one row, and the sender menu on every row. Absent: the list as it was. */
+  senders?: SenderRowsFeature;
   filteredEmails: Email[];
   currentPage: number;
   pageSize: number;
@@ -39,6 +43,7 @@ interface EmailRowsProps {
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
   focus,
+  senders,
   filteredEmails,
   currentPage,
   pageSize,
@@ -49,7 +54,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   handleMoveClick,
   handleDeleteEmail,
 }) => {
-  const renderRows = (emails: Email[]) => emails.map((email, arrayIndex) => {
+  const renderRow = (email: Email, arrayIndex: number) => {
     const offset = (currentPage - 1) * pageSize;
     const emailIndex = focus ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
@@ -67,14 +72,15 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         {email.flags.includes('Seen') ? null : (
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
-        <span className="flex-1 min-w-0 truncate text-sm font-semibold">
+        <span className="min-w-0 truncate text-sm font-semibold">
           {(currentFolder === 'INBOX.Sent' || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
             ? (email.to_addresses && email.to_addresses.length > 0
                 ? email.to_addresses.join(', ')
                 : 'No recipients')
             : (email.from_name || email.from_address || 'Unknown sender')}
         </span>
-        <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
+        {senders?.isPriority(email) && <PriorityMark />}
+        <span className="ml-auto flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
           {listDate(email.date, email.internal_date)}
         </span>
       </div>
@@ -86,7 +92,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         )}
         <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
         <span className={ROW_BUTTONS_CLASS_NAME}>
-          {focus && email.sender_key && (
+          {senders ? senders.menu(email) : focus && email.sender_key && (
             <SenderMenu rule={focus.rules[email.sender_key]} setRule={group => focus.setRule(email.sender_key!, group)} />
           )}
           <button
@@ -113,7 +119,18 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
       )}
     </div>
     );
-  });
+  };
+
+  // Each mail keeps its place in the page, so a mail inside a group still knows its index.
+  const renderRows = (emails: Email[]) => !senders ? emails.map(renderRow) : senders.collapse(emails).map(item =>
+    item.kind === 'mail' ? renderRow(item.email, emails.indexOf(item.email)) : (
+      <GroupRow key={item.group.key} group={item.group} menu={senders.menu(item.group.emails[0])}
+        priority={item.group.emails.every(senders.isPriority)}
+        startOpen={item.group.emails.some(email => email.uid === selectedUid)}
+        openInSearch={() => senders.openInSearch(item.group)}>
+        {item.group.emails.slice(0, GROUP_OPEN_ROWS).map(email => renderRow(email, emails.indexOf(email)))}
+      </GroupRow>
+    ));
 
   return (
     <div className="flex-1 overflow-y-auto min-h-0">
