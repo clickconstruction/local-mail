@@ -111,6 +111,7 @@ final class AppModel: ObservableObject {
         phase = .starting
         showSyncWarning = false
         SharingService.shared.stop()
+        NewMailNotifier.shared.stop()
         triageTimer?.invalidate()
         let server = server
         await Task.detached { server.stop() }.value
@@ -163,6 +164,7 @@ final class AppModel: ObservableObject {
             downloadChange = nil
             phase = .running
             SharingService.shared.start(client)
+            NewMailNotifier.shared.start(client, paused: settings.downloadsPaused)
             dashboardLoad += 1
         } catch {
             server.stop()
@@ -182,6 +184,7 @@ final class AppModel: ObservableObject {
 
     func shutDown() {
         SharingService.shared.stop()
+        NewMailNotifier.shared.stop()
         triageTimer?.invalidate()
         server.stop()
     }
@@ -189,6 +192,7 @@ final class AppModel: ObservableObject {
     private func serverStopped(_ status: Int32) {
         guard phase == .running else { return }
         SharingService.shared.stop()
+        NewMailNotifier.shared.stop()
         phase = .failed("The server stopped unexpectedly (exit \(status)).\n\n\(ServerProcess.lastLines(of: paths.serverLog))")
     }
 
@@ -210,6 +214,19 @@ final class AppModel: ObservableObject {
             linkedEntry = entry
         } else { return }
         dashboardLoad += 1
+    }
+
+    /// Brings the main window forward, also after it was closed. The window sets this
+    /// when it first appears, which is also when the server starts.
+    var showMainWindow: (() -> Void)?
+
+    /// Opens the mail a clicked notification names, the way a link to a mail does.
+    func show(_ mail: MailReference) {
+        linkedMessage = mail
+        linkedEntry = nil
+        dashboardLoad += 1
+        NSApp.activate(ignoringOtherApps: true)
+        showMainWindow?()
     }
 
     /// When the app comes forward: renew the dashboard session if it is getting old,

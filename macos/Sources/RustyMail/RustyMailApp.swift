@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The server keeps syncing mail and answering Claude with the window closed.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { NewMailNotifier.shared.register() }
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { @MainActor in await AppModel.shared.refreshWhenActive() }
     }

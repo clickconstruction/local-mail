@@ -45,7 +45,7 @@ public enum MailActions {
 }
 
 /// Opaque links let Todoist point back to a message without sharing the mailbox address.
-public struct MailReference: Codable, Equatable {
+public struct MailReference: Codable, Equatable, Sendable {
     public let account: String
     public let folder: String
     public let uid: Int

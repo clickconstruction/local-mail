@@ -103,3 +103,24 @@ extension ServerClient {
         }
     }
 }
+
+extension ServerClient {
+    public static let newMailPath = "api/dashboard/inbox/new-mail"
+    /// The query parameter that says where the last answer ended.
+    public static let newMailAfter = "after"
+
+    /// Inbox mail downloaded since `after` whose sender notifies. Only the server's cache:
+    /// this must never trigger a provider check or reuse a cached response.
+    public func newMail(after: Int?, session: URLSession = .shared) async throws -> NewMail {
+        var url = baseURL.appendingPathComponent(Self.newMailPath)
+        if let after { url.append(queryItems: [URLQueryItem(name: Self.newMailAfter, value: String(after))]) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        request.httpShouldHandleCookies = false
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Failure(description: "New mail is unavailable.")
+        }
+        return try JSONDecoder().decode(NewMail.self, from: data)
+    }
+}
