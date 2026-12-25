@@ -5,14 +5,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  SNOOZED_VIEW, backTitle, byMessageId, canSnoozeIn, isAsleep, isBack, isFreshlyBack, isSnoozedView, mailFolder, newlyBack,
+  SNOOZED_VIEW, SNOOZE_CHECK_MS, backTitle, byMessageId, canSnoozeIn, isAsleep, isBack, isFreshlyBack, isSnoozedView, mailFolder,
+  newlyBack, nextCheckMs,
   type Snooze,
 } from './snoozeState.ts';
 
 function snooze(changes: Partial<Snooze> = {}): Snooze {
   return {
     id: 1, account_id: 'rowan@harborlane.example', message_id: '<one@harborlane.example>', uid: 7, subject: 'Lease renewal',
-    from_name: 'Maya Okafor', wake_at: '2027-01-04T09:00:00Z', alert: false, created_at: '2027-01-01T10:00:00Z',
+    from_name: 'Maya Okafor', wake_at: '2027-01-04T09:00:00Z', created_at: '2027-01-01T10:00:00Z',
     returned_at: null, returned_because: null, seen_at: null, missed: false, ...changes,
   };
 }
@@ -70,4 +71,14 @@ test('the words for a return say why it came back', () => {
   assert.equal(backTitle(back()), 'Back from snooze');
   assert.equal(backTitle(back({ returned_because: 'reply' })), 'Back early: a reply arrived');
   assert.equal(backTitle(back({ returned_because: 'asked' })), 'Back in the Inbox');
+});
+
+test('the server is asked again at the next wake-up, or at the regular check if none is near', () => {
+  const now = Date.parse('2027-01-04T08:59:50Z');
+  assert.equal(nextCheckMs(undefined, now), SNOOZE_CHECK_MS);
+  assert.equal(nextCheckMs([snooze({ wake_at: '2027-01-06T09:00:00Z' })], now), SNOOZE_CHECK_MS);
+  assert.equal(nextCheckMs([snooze(), snooze({ id: 2, wake_at: '2027-01-06T09:00:00Z' })], now), 10_500);
+  // A wake-up whose time has passed is asked about at once, and one that is back is not waited for.
+  assert.equal(nextCheckMs([snooze({ wake_at: '2027-01-04T08:00:00Z' })], now), 500);
+  assert.equal(nextCheckMs([back()], now), SNOOZE_CHECK_MS);
 });

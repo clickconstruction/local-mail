@@ -5,7 +5,6 @@
 // How the reader asks the mail list to snooze the open mail or bring it back. The
 // list owns the picker and the rows, as it owns deleting (DELETE_OPEN_MAIL_EVENT).
 
-import { SNOOZE_ON } from './snoozeFeature';
 import { canSnoozeIn } from './snoozeState';
 
 export const SNOOZE_MAIL_EVENT = 'localmail:snooze-mail';
@@ -16,5 +15,5 @@ export const askSnooze = (uid: number, action: SnoozeAsk['action']) =>
 
 /** Opens the picker for the open mail, or nothing where mail cannot be snoozed. */
 export function snoozeToolFor(folder: string, uid: number): (() => void) | undefined {
-  return SNOOZE_ON && canSnoozeIn(folder) ? () => askSnooze(uid, 'pick') : undefined;
+  return canSnoozeIn(folder) ? () => askSnooze(uid, 'pick') : undefined;
 }

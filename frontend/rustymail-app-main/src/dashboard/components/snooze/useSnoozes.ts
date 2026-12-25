@@ -10,14 +10,10 @@ import { API_BASE_URL } from '../../../config/api';
 import { authFetch } from '../../api/authFetch';
 import { CACHED_FOLDERS_QUERY_KEY } from '../emailList/useCachedFolders';
 import type { Email } from '../emailList/types';
-import { SNOOZE_ON } from './snoozeFeature';
-import type { Snooze } from './snoozeState';
+import { nextCheckMs, type Snooze } from './snoozeState';
 
 export const SNOOZES_QUERY_KEY = 'snoozes';
 const EMAILS_QUERY_KEY = 'emails';
-// The server has no event for "a mail came back" yet, so the list is asked again
-// this often. A finished feature would be told by the server instead.
-const SNOOZE_CHECK_MS = 3000;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export interface SnoozedResponse {
@@ -35,7 +31,6 @@ export interface SnoozeRequest {
   uid: number;
   /** RFC 3339, in UTC. */
   wake_at: string;
-  alert: boolean;
 }
 
 async function ask<T>(path: string, method: string, body: unknown, fallback: string): Promise<T> {
@@ -55,13 +50,13 @@ export async function fetchSnoozed(accountId: string): Promise<SnoozedResponse> 
   return ask(`?account_id=${encodeURIComponent(accountId)}`, 'GET', undefined, 'The snoozed mail could not be read');
 }
 
-/** What is snoozed for the account. Off, and asking nothing, in a build without snooze. */
+/** What is snoozed for the account. The server brings back what is due when it is asked, so it is asked at each wake-up. */
 export function useSnoozes(accountId: string | undefined) {
   return useQuery<SnoozedResponse>({
     queryKey: [SNOOZES_QUERY_KEY, accountId],
     queryFn: () => fetchSnoozed(accountId ?? ''),
-    enabled: SNOOZE_ON && !!accountId,
-    refetchInterval: SNOOZE_CHECK_MS,
+    enabled: !!accountId,
+    refetchInterval: (query) => nextCheckMs(query.state.data?.snoozes, Date.now()),
   });
 }
 
@@ -82,7 +77,7 @@ export function useSnoozeChanges() {
     mutationFn: (request) => ask('', 'POST', request, 'The mail could not be snoozed'),
     onSettled: refresh,
   });
-  const change = useMutation<{ snooze: Snooze }, Error, { id: number; wake_at?: string; alert?: boolean }>({
+  const change = useMutation<{ snooze: Snooze }, Error, { id: number; wake_at: string }>({
     mutationFn: ({ id, ...changes }) => ask(`/${id}`, 'PATCH', changes, 'The snooze could not be changed'),
     onSettled: refresh,
   });

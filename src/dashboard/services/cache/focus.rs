@@ -117,7 +117,8 @@ fn classify(sender: &str, subject: &str, reply: bool) -> Group {
 }
 
 impl CacheService {
-    /// Group the entire cached Inbox before paging. Only decode bodies for the
+    /// Group the entire cached Inbox before paging. Snoozed mail is left out until it
+    /// is back, and is then as new as its return. Only decode bodies for the
     /// rows displayed, in one snapshot, even when many recent messages are bulk.
     pub async fn focus_inbox(&self, request: &FocusRequest) -> Result<Vec<Section>, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
@@ -128,8 +129,10 @@ impl CacheService {
             let mut rows = sqlx::query(
                 "SELECT e.id, e.from_address, e.from_name, e.subject, e.in_reply_to
                  FROM emails e JOIN folders f ON f.id = e.folder_id
+                 LEFT JOIN snoozes s ON s.account_id = f.account_id AND s.message_id = e.message_id
                  WHERE f.account_id = ? AND f.name = 'INBOX' COLLATE NOCASE
-                 ORDER BY COALESCE(e.date,e.internal_date) DESC, e.uid DESC",
+                   AND (s.id IS NULL OR s.returned_at IS NOT NULL)
+                 ORDER BY COALESCE(s.returned_at,e.date,e.internal_date) DESC, e.uid DESC",
             )
             .bind(&request.account_id)
             .fetch(&mut *tx);

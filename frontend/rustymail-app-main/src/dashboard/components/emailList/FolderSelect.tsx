@@ -16,7 +16,6 @@ import {
 import type { Account } from '../../../types';
 import { formatFolderName } from './format';
 import type { CachedFolderDetail, CachedFoldersResponse } from './types';
-import { SNOOZE_ON } from '../snooze/snoozeFeature';
 import { SNOOZED_LABEL, SNOOZED_VIEW, isSnoozedView } from '../snooze/snoozeState';
 
 interface FolderSelectProps {
@@ -74,7 +73,7 @@ export const FolderSelect: React.FC<FolderSelectProps> = ({
         ) : (
           <SelectItem value="INBOX">Inbox</SelectItem>
         )}
-        {SNOOZE_ON && <SelectItem value={SNOOZED_VIEW}>{SNOOZED_LABEL}</SelectItem>}
+        <SelectItem value={SNOOZED_VIEW}>{SNOOZED_LABEL}</SelectItem>
       </SelectContent>
     </Select>
   );

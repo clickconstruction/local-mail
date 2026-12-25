@@ -8,7 +8,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellOff, Clock, Undo2 } from 'lucide-react';
+import { Clock, Undo2 } from 'lucide-react';
 import { useNow } from '@/hooks/useNow';
 import { WAKE_NOW_KEY, pickerKey } from './snoozeKeys';
 import { presetsFor, readTyped, resolvedLabel, wakeLabel } from './snoozeTimes';
@@ -34,8 +34,6 @@ export interface SnoozePickerProps {
   snoozedUntil?: Date;
   /** What the picker hangs from: the mail panes, under the reader's bar at their right edge. */
   anchor: DOMRect | null;
-  alert: boolean;
-  onAlertChange: (alert: boolean) => void;
   onChoose: (time: Date) => void;
   onWakeNow: () => void;
   onClose: () => void;
@@ -47,7 +45,7 @@ function place(anchor: DOMRect | null): React.CSSProperties {
   return { top: anchor.top + BAR_HEIGHT_PX, left };
 }
 
-const SnoozePicker: React.FC<SnoozePickerProps> = ({ about, snoozedUntil, anchor, alert, onAlertChange, onChoose, onWakeNow, onClose }) => {
+const SnoozePicker: React.FC<SnoozePickerProps> = ({ about, snoozedUntil, anchor, onChoose, onWakeNow, onClose }) => {
   const now = new Date(useNow());
   const [typed, setTyped] = useState('');
   const [index, setIndex] = useState(0);
@@ -137,13 +135,6 @@ const SnoozePicker: React.FC<SnoozePickerProps> = ({ about, snoozedUntil, anchor
           ))}
         </ul>
         <div className="flex items-center gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground">
-          <button type="button" aria-pressed={alert} onClick={() => onAlertChange(!alert)}
-            title={alert ? 'A Mac notification will say when it is back. Press to turn off.' : 'Comes back quietly. Press for a Mac notification as well.'}
-            className={'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-              (alert ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'hover:bg-muted hover:text-foreground')}>
-            {alert ? <Bell aria-hidden className="h-3.5 w-3.5" /> : <BellOff aria-hidden className="h-3.5 w-3.5" />}
-            Notify me
-          </button>
           <span className="ml-auto whitespace-nowrap">
             {inField ? '↵ snooze · ↓ presets · Esc' : '1–9 pick · Tab type · S or Esc close'}
           </span>

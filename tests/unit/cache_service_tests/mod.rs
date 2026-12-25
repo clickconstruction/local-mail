@@ -19,6 +19,7 @@ mod process;
 mod process_decisions;
 mod search_and_accounts;
 mod search_index;
+mod snoozes;
 mod stored_mail;
 mod todo_mirror;
 mod todo_mirror_dropped;

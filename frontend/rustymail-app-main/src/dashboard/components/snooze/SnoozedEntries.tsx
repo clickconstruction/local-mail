@@ -8,7 +8,6 @@
 import React from 'react';
 import { Clock, Inbox } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
-import { SNOOZE_ON } from './snoozeFeature';
 import { SNOOZED_LABEL, SNOOZED_VIEW, isSnoozedView } from './snoozeState';
 import { useSnoozes } from './useSnoozes';
 
@@ -23,7 +22,6 @@ interface Props {
 export const SnoozedFolderRow: React.FC<Props & { indentRem: number }> = ({ currentFolder, setCurrentFolder, indentRem }) => {
   const { currentAccount } = useAccount();
   const { data } = useSnoozes(currentAccount?.id);
-  if (!SNOOZE_ON) return null;
   const isCurrent = isSnoozedView(currentFolder);
   const count = data?.count ?? 0;
   return (

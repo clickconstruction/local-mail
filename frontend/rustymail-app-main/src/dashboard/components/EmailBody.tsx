@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ca
 import { Button } from '../../components/ui/button';
 import { useAccount } from '../../contexts/AccountContext';
 import { RefreshCw, Mail, Paperclip, Download, Archive, ChevronDown } from 'lucide-react';
+import ReaderEmpty from './ReaderEmpty';
 import { format } from 'date-fns';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
@@ -58,6 +59,8 @@ interface EmailBodyProps {
   accountId?: string;
   /** Offer to suggest a next action. Only beside the mail list, which carries a delete out. */
   smartSuggest?: boolean;
+  /** What the reader says with no mail open, in place of the folder's own hint. */
+  emptyHint?: React.ReactNode;
 }
 
 // A fresh reader for each real mailbox selection keeps late fetches, attachments
@@ -69,7 +72,7 @@ const EmailBody: React.FC<EmailBodyProps> = props => {
   return <MessageReader key={key} {...props} />;
 };
 
-const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer, smartSuggest }) => {
+const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailContext, onAttachmentsLoaded, accountId, onCloseAsk, sourceAnswer, smartSuggest, emptyHint }) => {
   const { currentAccount: chosenAccount, accounts } = useAccount();
   const currentAccount = accountId ? accounts.find((account) => account.id === accountId) : chosenAccount;
   const { toast } = useToast();
@@ -332,22 +335,7 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
     );
   }
 
-  if (!selectedEmailContext) {
-    return (
-      <Card className="h-full flex flex-col min-h-0 rounded-none border-0 shadow-none">
-        <CardContent className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Mail aria-hidden className="h-9 w-9 text-muted-foreground" strokeWidth={1.4} />
-          <p className="text-base font-medium">Select a message to read</p>
-          {currentFolder.toUpperCase() === 'INBOX' && (
-            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Classic shows the newest mail first. Focus groups mail by type.
-              Use the <strong>…</strong> menu in Focus to change a sender’s group.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
+  if (!selectedEmailContext) return <ReaderEmpty folder={currentFolder} hint={emptyHint} />;
 
   if (loading) {
     return (

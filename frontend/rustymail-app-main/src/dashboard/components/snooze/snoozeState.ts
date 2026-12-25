@@ -18,8 +18,6 @@ export interface Snooze {
   subject: string | null;
   from_name: string | null;
   wake_at: string;
-  /** Whether a Mac notification says when it is back. */
-  alert: boolean;
   created_at: string;
   /** Set once the mail is back in the Inbox. It sorts by this from then on. */
   returned_at: string | null;
@@ -33,6 +31,8 @@ export interface Snooze {
 // The mail list's name for the Snoozed list. No mail server has a folder called this.
 export const SNOOZED_VIEW = '::snoozed';
 export const SNOOZED_LABEL = 'Snoozed';
+// What the reader says beside the Snoozed list while no mail is open.
+export const SNOOZED_READER_HINT = 'Each mail here comes back to the top of the Inbox at its time. Press S on one to change when.';
 const INBOX = 'INBOX';
 
 export function isSnoozedView(folder: string): boolean {
@@ -73,6 +73,17 @@ export function newlyBack(snoozes: readonly Snooze[], known: ReadonlySet<number>
   return snoozes
     .filter((snooze) => isBack(snooze) && !known.has(snooze.id))
     .sort((a, b) => Date.parse(a.returned_at!) - Date.parse(b.returned_at!));
+}
+
+// How often the server is asked what is snoozed while nothing is due: as often as the mail list asks.
+export const SNOOZE_CHECK_MS = 30_000;
+// How long after a wake-up's own time the server is asked, so that it has passed there too.
+const AFTER_WAKE_MS = 500;
+
+/** How long to wait before asking again: at the next wake-up, if one comes before the regular check. */
+export function nextCheckMs(snoozes: readonly Snooze[] | undefined, now: number): number {
+  const waits = (snoozes ?? []).filter(isAsleep).map((snooze) => Date.parse(snooze.wake_at) - now + AFTER_WAKE_MS);
+  return Math.min(SNOOZE_CHECK_MS, ...waits.map((wait) => Math.max(AFTER_WAKE_MS, wait)));
 }
 
 /** What the notice and the reader say about a mail that is back. */

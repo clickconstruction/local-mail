@@ -13,7 +13,6 @@ import type { Email, EmailContext } from '../emailList/types';
 import SnoozePicker from './SnoozePicker';
 import { SnoozedBar, SnoozedChip } from './SnoozedEntries';
 import { SNOOZE_MAIL_EVENT, type SnoozeAsk } from './snoozeAsk';
-import { SNOOZE_ON } from './snoozeFeature';
 import { listSnoozeKey } from './snoozeKeys';
 import { showShortNotice, showSnoozedNotice } from './snoozeNotice';
 import type { RowSnooze } from './snoozeRows';
@@ -23,8 +22,6 @@ import { useSnoozeChanges, useSnoozes } from './useSnoozes';
 import { useSnoozeReturns } from './useSnoozeReturns';
 
 const INBOX = 'INBOX';
-// Whether a Mac notification should say when a mail is back: remembered between snoozes.
-const ALERT_KEY = 'localmail.snooze.notify';
 // The list and the reader together (dashboard/MailPanes.tsx): the picker hangs from their right edge,
 // under the reader's bar, whether or not the reader has its mail yet.
 const PANES_SELECTOR = '[data-mail-panes]';
@@ -57,7 +54,6 @@ export function useListSnooze(args: Args) {
   const states = useMemo(() => byMessageId(data?.snoozes ?? []), [data]);
   // The mail the picker is open for, and where the picker hangs.
   const [picking, setPicking] = useState<{ email: Email; anchor: DOMRect | null } | null>(null);
-  const [alert, setAlert] = useState(() => localStorage.getItem(ALERT_KEY) === 'true');
   const viewing = isSnoozedView(currentFolder);
   const stateOf = (email: Email): Snooze | undefined => (email.message_id && states.get(email.message_id)) || undefined;
 
@@ -77,7 +73,7 @@ export function useListSnooze(args: Args) {
   const snoozeMail = async (email: Email, time: Date) => {
     if (!currentAccount) return;
     const back = leaveList(email);
-    const asked = changes.snooze.mutateAsync({ account_id: currentAccount.id, folder: INBOX, uid: email.uid, wake_at: time.toISOString(), alert });
+    const asked = changes.snooze.mutateAsync({ account_id: currentAccount.id, folder: INBOX, uid: email.uid, wake_at: time.toISOString() });
     let undone = false;
     const notice = showSnoozedNotice(toast, `Snoozed until ${wakeLabel(time, new Date())}`, subjectOf(email), () => {
       undone = true;
@@ -98,9 +94,9 @@ export function useListSnooze(args: Args) {
 
   const changeTime = async (email: Email, state: Snooze, time: Date) => {
     try {
-      await changes.change.mutateAsync({ id: state.id, wake_at: time.toISOString(), alert });
+      await changes.change.mutateAsync({ id: state.id, wake_at: time.toISOString() });
       showSnoozedNotice(toast, `Snoozed until ${wakeLabel(time, new Date())}`, subjectOf(email), () => {
-        changes.change.mutateAsync({ id: state.id, wake_at: state.wake_at, alert: state.alert })
+        changes.change.mutateAsync({ id: state.id, wake_at: state.wake_at })
           .catch((error) => failed('Undo Failed', error));
       });
     } catch (error) {
@@ -155,7 +151,6 @@ export function useListSnooze(args: Args) {
     };
   });
   useEffect(() => {
-    if (!SNOOZE_ON) return;
     const key = (event: KeyboardEvent) => onKey.current(event);
     const asked = (event: Event) => onAsked.current((event as CustomEvent<SnoozeAsk>).detail);
     window.addEventListener('keydown', key);
@@ -165,8 +160,6 @@ export function useListSnooze(args: Args) {
       window.removeEventListener(SNOOZE_MAIL_EVENT, asked);
     };
   }, []);
-
-  if (!SNOOZE_ON) return { viewing: false, rows: undefined, bar: null, chip: null, layer: null };
 
   // A press on a row's own button must not also open the row's mail.
   const rows: RowSnooze = {
@@ -183,7 +176,6 @@ export function useListSnooze(args: Args) {
     layer: picking && (
       <SnoozePicker about={`${picking.email.from_name || picking.email.from_address || 'Unknown sender'} · ${subjectOf(picking.email)}`}
         snoozedUntil={pickedState && isAsleep(pickedState) ? new Date(pickedState.wake_at) : undefined} anchor={picking.anchor}
-        alert={alert} onAlertChange={(next) => { setAlert(next); localStorage.setItem(ALERT_KEY, String(next)); }}
         onChoose={choose} onWakeNow={() => { const { email } = picking; setPicking(null); void wakeNow(email); }}
         onClose={() => setPicking(null)} />
     ),

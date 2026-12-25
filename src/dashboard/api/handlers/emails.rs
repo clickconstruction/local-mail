@@ -6,6 +6,9 @@
 //! Cached email listings, sending and deleting mail.
 
 use super::*;
+use crate::dashboard::services::cache::{CacheError, CachedEmail};
+use crate::dashboard::services::snooze::is_snooze_folder;
+use chrono::Utc;
 
 pub async fn inbox_activity(state: Data<DashboardState>) -> Result<impl Responder, ApiError> {
     let rows = state
@@ -30,6 +33,36 @@ pub async fn focus_inbox(
         .await
         .map_err(|_| ApiError::InternalError("Could not group the cached inbox".into()))?;
     Ok(HttpResponse::Ok().json(sections))
+}
+
+/// A page of a folder as the dashboard lists it. The Inbox leaves out mail that is
+/// snoozed and shows mail back from snooze as new as its return.
+async fn listed_emails(
+    state: &DashboardState,
+    folder: &str,
+    account: &str,
+    limit: usize,
+    offset: usize,
+) -> Result<Vec<CachedEmail>, CacheError> {
+    let cache = &state.cache_service;
+    if is_snooze_folder(folder) {
+        cache.settle_snoozes(Utc::now()).await?;
+        return cache.inbox_emails_awake(account, limit, offset).await;
+    }
+    cache
+        .get_cached_emails_for_account(folder, account, limit, offset, false)
+        .await
+}
+
+async fn listed_count(state: &DashboardState, folder: &str, account: &str) -> i64 {
+    let cache = &state.cache_service;
+    if is_snooze_folder(folder) {
+        return cache.count_inbox_emails_awake(account).await.unwrap_or(0);
+    }
+    cache
+        .count_emails_in_folder_for_account(folder, account)
+        .await
+        .unwrap_or(0)
 }
 
 pub async fn get_cached_emails(
@@ -77,18 +110,10 @@ pub async fn get_cached_emails(
     );
 
     // Dashboard UI needs full content for display
-    match state
-        .cache_service
-        .get_cached_emails_for_account(folder, &account_email, limit, offset, false)
-        .await
-    {
+    match listed_emails(&state, folder, &account_email, limit, offset).await {
         Ok(emails) => {
             // Get total count for this folder and account
-            let total_count = state
-                .cache_service
-                .count_emails_in_folder_for_account(folder, &account_email)
-                .await
-                .unwrap_or(0);
+            let total_count = listed_count(&state, folder, &account_email).await;
 
             info!(
                 "Retrieved {} of {} cached emails",
