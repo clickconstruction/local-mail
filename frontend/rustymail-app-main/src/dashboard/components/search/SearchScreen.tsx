@@ -6,7 +6,7 @@
 // The Search screen: every account's mail searched as the top bar's box is typed in,
 // one row per conversation on the left and the chosen mail on the right.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAccount } from '@/contexts/AccountContext';
 import EmailBody from '../EmailBody';
@@ -16,6 +16,7 @@ import { SEARCH_LIMIT } from '../ask/mailQuestion';
 import { fetchMailText } from '../process/useProcessQueue';
 import AnswerCard from './AnswerCard';
 import PersonHeader from './PersonHeader';
+import { onPersonSearchAsked } from './personSearch';
 import SearchFilterChips from './SearchFilterChips';
 import SearchResultRow from './SearchResultRow';
 import {
@@ -49,6 +50,8 @@ const SearchScreen: React.FC<SearchScreenProps> = ({ text, resultsRef, onCloseAs
   const { accounts } = useAccount();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [chosenKey, setChosenKey] = useState<string | null>(null);
+  // Another screen asking for all the mail of one person, such as the sender menu.
+  useEffect(() => onPersonSearchAsked(person => { setFilters({ ...EMPTY_FILTERS, person }); setChosenKey(null); }), []);
   const isActive = isSearchActive(text, filters);
   const [citation, setCitation] = useState<{ scope: string; key: string; answer: string } | null>(null);
   const { data: results, isError, isPlaceholderData } = useMailSearch(text, filters);

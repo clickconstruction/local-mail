@@ -2,62 +2,48 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Turns a list of mail, newest first, into the rows of the list: one row per mail,
-// and one row for all the mail of a sender or domain the owner has grouped.
+// Turns a page of Inbox mail into the rows of the list: one row per mail, and one
+// row for the mail of a sender or domain the owner has grouped. The server decides
+// which mail is grouped, before it cuts the pages; this only lays the page out.
 
+import type { RowGroup } from '../emailList/inbox';
 import type { Email } from '../emailList/types';
-import { domainOf, groupKeyFor, type SenderPrefStore } from './senderPrefs';
 
-export interface SenderGroup {
-  /** `sender:<address>` or `domain:<domain>`. */
-  key: string;
-  by: 'sender' | 'domain';
-  /** The sender's name, or the domain when its senders go by different names. */
-  label: string;
-  /** Newest first. */
+export interface SenderGroup extends RowGroup {
+  /** The group's newest mails, newest first: the ones listed with the page. */
   emails: Email[];
-  unread: number;
 }
 
 export type ListItem = { kind: 'mail'; email: Email } | { kind: 'group'; group: SenderGroup };
 
 export const isUnread = (email: Email) => !email.flags.includes('Seen');
 
-const senderName = (email: Email) => email.from_name?.trim() || email.from_address?.trim() || 'Unknown sender';
-
-function labelFor(key: string, emails: Email[]): string {
-  const names = new Set(emails.map(senderName));
-  if (names.size === 1 || key.startsWith('sender:')) return senderName(emails[0]);
-  return domainOf(emails[0].from_address);
-}
-
 /**
- * A group takes the place of its newest mail, so the list stays newest first.
- * A grouped sender with a single mail in the list keeps its ordinary row.
+ * A group takes the place of its first mail on the page. A mail whose group the
+ * page does not describe keeps its ordinary row.
  */
-export function collapseGrouped(emails: Email[], store: SenderPrefStore): ListItem[] {
-  const members = new Map<string, Email[]>();
-  for (const email of emails) {
-    const key = groupKeyFor(store, email.from_address);
-    if (key) members.set(key, [...(members.get(key) ?? []), email]);
-  }
-  const placed = new Set<string>();
+export function collapseByKey(emails: Email[], groups: RowGroup[]): ListItem[] {
+  const described = new Map(groups.map(group => [group.key, group]));
+  const placed = new Map<string, SenderGroup>();
   const items: ListItem[] = [];
   for (const email of emails) {
-    const key = groupKeyFor(store, email.from_address);
-    const group = key ? members.get(key) ?? [] : [];
-    if (!key || group.length < 2) {
+    const described_group = email.group_key ? described.get(email.group_key) : undefined;
+    if (!described_group) {
       items.push({ kind: 'mail', email });
-    } else if (!placed.has(key)) {
-      placed.add(key);
-      items.push({ kind: 'group', group: {
-        key, by: key.startsWith('domain:') ? 'domain' : 'sender', label: labelFor(key, group),
-        emails: group, unread: group.filter(isUnread).length } });
+      continue;
+    }
+    const group = placed.get(described_group.key);
+    if (group) {
+      group.emails.push(email);
+    } else {
+      const started: SenderGroup = { ...described_group, emails: [email] };
+      placed.set(started.key, started);
+      items.push({ kind: 'group', group: started });
     }
   }
   return items;
 }
 
-/** Every mail of the rows, in list order: what a page of rows holds. */
-export const mailOf = (items: ListItem[]): Email[] =>
-  items.flatMap(item => item.kind === 'mail' ? [item.email] : item.group.emails);
+/** What "All mail in Search" looks for: the sender, or everyone at the domain. */
+export const searchPersonFor = (group: SenderGroup): string =>
+  group.by === 'domain' ? '@' + group.key.slice('domain:'.length) : group.key.slice('sender:'.length);

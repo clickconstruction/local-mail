@@ -14,7 +14,7 @@ test('"with People" is not a choice for people or priority senders, and says why
 });
 
 test('"with People" says the sender keeps its category', () => {
-  assert.equal(withPeopleHelp({ withPeople: true }, 'newsletters'), 'Stays a newsletter, listed with People in Focus');
+  assert.equal(withPeopleHelp({ with_people: true }, 'newsletters'), 'Stays a newsletter, listed with People in Focus');
   assert.equal(withPeopleHelp({}, 'notifications'), 'Listed under Notifications in Focus');
 });
 

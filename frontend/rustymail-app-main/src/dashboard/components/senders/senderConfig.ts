@@ -10,12 +10,12 @@ import sharedMailProviders from './sharedMailProviders.json';
 // would join strangers, so it is not offered. A domain also covers its subdomains.
 export const SHARED_MAIL_PROVIDERS: readonly string[] = sharedMailProviders;
 
-// How many of a grouped sender's mails show when its row is opened in the list.
-// The rest are one press away in Search.
-export const GROUP_OPEN_ROWS = 5;
-
 // How many subjects after the newest a closed group names on its preview line.
 export const GROUP_PREVIEW_SUBJECTS = 2;
 
 // Opens the sender menu for the mail in the reading pane.
 export const SENDER_MENU_KEY = 's';
+
+// Whether the app this dashboard is built into tells its owner about new mail. The
+// "Notify me" setting is offered only where it does something (VITE_SENDER_NOTIFICATIONS).
+export const SENDER_NOTIFICATIONS = import.meta.env?.VITE_SENDER_NOTIFICATIONS === 'true';

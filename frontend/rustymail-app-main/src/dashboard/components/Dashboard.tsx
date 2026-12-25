@@ -34,6 +34,7 @@ import FolderPaneBar from './folderTree/FolderPaneBar';
 import { toggledFolderPane } from './folderTree/folderPane';
 import { useFolderPane } from './folderTree/useFolderPane';
 import SearchScreen from './search/SearchScreen';
+import { onPersonSearchAsked } from './search/personSearch';
 import WorkbenchScreens from './dashboard/WorkbenchScreens';
 import { askForAccountSync } from './vault/showAccountSync';
 import {
@@ -183,6 +184,8 @@ const Dashboard: React.FC = () => {
   // What is typed in the top bar's search box, and the results it searches into.
   const [searchText, setSearchText] = useState('');
   const searchResultsRef = useRef<HTMLUListElement>(null);
+  // Another screen asked for all the mail of one person: the Search screen narrows itself to them.
+  useEffect(() => railShown ? onPersonSearchAsked(() => { setSearchText(''); setActiveTab(SEARCH_TAB); }) : undefined, [setActiveTab]);
   const assistantInput = useRef<HTMLInputElement>(null);
   const openAssistant = () => {
     setActiveTab(ASSISTANT_TAB);

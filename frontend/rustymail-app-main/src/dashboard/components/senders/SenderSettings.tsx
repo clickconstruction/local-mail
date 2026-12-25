@@ -10,7 +10,7 @@ import { Bell, BellOff, Check, ChevronsUpDown, Layers, Newspaper, RotateCcw, Use
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 import { groups, type Group } from '../emailList/inbox';
-import { SHARED_MAIL_PROVIDERS } from './senderConfig';
+import { SENDER_NOTIFICATIONS, SHARED_MAIL_PROVIDERS } from './senderConfig';
 import { categoryFor, domainOf, groupedDomainFor, groupModeFor, isSharedProvider, notifies, prefsFor, withGroupMode, withSender,
   type GroupMode, type SenderPrefStore } from './senderPrefs';
 import { CATEGORY_LABELS, GROUP_LABELS, groupChanged, groupHelp, notifyHelp, withPeopleHelp, withPeopleLocked } from './senderWords';
@@ -118,13 +118,15 @@ export function SenderSettings({ address, name, automatic, store, sharedProvider
           onCheckedChange={on => set({ priority: on }, on ? name + ' is a priority sender' : name + ' is no longer a priority sender')} />
       </Setting>
       <Setting icon={Users} label="Show with People" help={withPeopleHelp(prefs, automatic)} dimmed={locked}>
-        <Switch aria-label="Show with People" disabled={locked} checked={locked || !!prefs.withPeople}
-          onCheckedChange={on => set({ withPeople: on }, on ? name + ' is listed with People in Focus' : name + ' is back under ' + CATEGORY_LABELS[category])} />
+        <Switch aria-label="Show with People" disabled={locked} checked={locked || !!prefs.with_people}
+          onCheckedChange={on => set({ with_people: on }, on ? name + ' is listed with People in Focus' : name + ' is back under ' + CATEGORY_LABELS[category])} />
       </Setting>
-      <Setting icon={notifying ? Bell : BellOff} label="Notify me" help={notifyHelp(prefs, automatic)}>
-        <Switch aria-label="Notify me" checked={notifying}
-          onCheckedChange={on => set({ notify: on }, on ? 'New mail from ' + name + ' will notify you' : 'New mail from ' + name + ' will arrive quietly')} />
-      </Setting>
+      {SENDER_NOTIFICATIONS && (
+        <Setting icon={notifying ? Bell : BellOff} label="Notify me" help={notifyHelp(prefs, automatic)}>
+          <Switch aria-label="Notify me" checked={notifying}
+            onCheckedChange={on => set({ notify: on }, on ? 'New mail from ' + name + ' will notify you' : 'New mail from ' + name + ' will arrive quietly')} />
+        </Setting>
+      )}
     </div>
   );
 }

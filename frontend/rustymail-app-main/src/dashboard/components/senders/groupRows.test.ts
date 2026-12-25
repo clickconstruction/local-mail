@@ -3,57 +3,46 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { RowGroup } from '../emailList/inbox.ts';
 import type { Email } from '../emailList/types.ts';
-import { collapseGrouped, mailOf } from './groupRows.ts';
-import { EMPTY_STORE, withGroupMode } from './senderPrefs.ts';
+import { collapseByKey, searchPersonFor } from './groupRows.ts';
 
 let nextUid = 100;
-const mail = (address: string, name: string, subject: string, unread = false): Email => ({
-  id: nextUid, uid: nextUid--, message_id: null, subject, from_address: address, from_name: name, to_addresses: [],
-  date: null, internal_date: null, flags: unread ? [] : ['Seen'], body_text: null, has_attachments: false });
+const mail = (subject: string, group_key?: string): Email => ({
+  id: nextUid, uid: nextUid--, message_id: null, subject, from_address: 'someone@example.test', from_name: null, to_addresses: [],
+  date: null, internal_date: null, flags: [], body_text: null, has_attachments: false, group_key });
 
-const tracking = 'tracking@parcels.example.test';
-const orders = 'orders@parcels.example.test';
-// Newest first, as the list hands it over.
-const inbox = [
-  mail('ada@freemail.example.test', 'Ada', 'Lunch'),
-  mail(tracking, 'Parcels', 'Out for delivery', true),
-  mail('news@weekly.example.test', 'Weekly', 'This week', true),
-  mail(orders, 'Parcels', 'Thanks for your order'),
-  mail(tracking, 'Parcels', 'Left the depot', true),
+const parcels: RowGroup = { key: 'domain:parcels.example.test', by: 'domain', label: 'Parcels', count: 9, unread: 2 };
+const weekly: RowGroup = { key: 'sender:news@weekly.example.test', by: 'sender', label: 'Weekly', count: 2, unread: 0 };
+// A page as the server hands it over: newest first, a group's mails together.
+const page = [
+  mail('Lunch'),
+  mail('Out for delivery', parcels.key),
+  mail('Thanks for your order', parcels.key),
+  mail('This week', weekly.key),
+  mail('Last week', weekly.key),
+  mail('Invoice'),
 ];
-const kinds = (store = EMPTY_STORE) => collapseGrouped(inbox, store).map(item =>
-  item.kind === 'mail' ? item.email.subject : `${item.group.label} x${item.group.emails.length} (${item.group.unread} unread)`);
+const rows = (groups: RowGroup[]) => collapseByKey(page, groups).map(item =>
+  item.kind === 'mail' ? item.email.subject : `${item.group.label}: ${item.group.emails.length} of ${item.group.count}, ${item.group.unread} unread`);
 
-test('with nothing grouped, every mail is its own row', () => {
-  assert.deepEqual(kinds(), inbox.map(email => email.subject));
+test('a group is one row in the place of its first mail, with the counts the server gave', () => {
+  assert.deepEqual(rows([parcels, weekly]), ['Lunch', 'Parcels: 2 of 9, 2 unread', 'Weekly: 2 of 2, 0 unread', 'Invoice']);
 });
 
-test('a grouped sender is one row, in the place of its newest mail, counting its unread mail', () => {
-  assert.deepEqual(kinds(withGroupMode(EMPTY_STORE, tracking, 'sender')),
-    ['Lunch', 'Parcels x2 (2 unread)', 'This week', 'Thanks for your order']);
+test('a mail whose group the page does not describe keeps its own row', () => {
+  assert.deepEqual(rows([weekly]), ['Lunch', 'Out for delivery', 'Thanks for your order', 'Weekly: 2 of 2, 0 unread', 'Invoice']);
+  assert.deepEqual(rows([]), page.map(email => email.subject));
 });
 
-test('a grouped domain joins its senders, and keeps their mail newest first', () => {
-  const items = collapseGrouped(inbox, withGroupMode(EMPTY_STORE, orders, 'domain'));
-  assert.deepEqual(kinds(withGroupMode(EMPTY_STORE, orders, 'domain')), ['Lunch', 'Parcels x3 (2 unread)', 'This week']);
-  const group = items[1].kind === 'group' ? items[1].group : undefined;
-  assert.equal(group?.by, 'domain');
-  assert.deepEqual(group?.emails.map(email => email.subject), ['Out for delivery', 'Thanks for your order', 'Left the depot']);
+test('the page is not changed by laying it out twice', () => {
+  const first = collapseByKey(page, [parcels]);
+  const second = collapseByKey(page, [parcels]);
+  assert.deepEqual(first, second);
+  assert.equal(first.find(item => item.kind === 'group')?.group.emails.length, 2);
 });
 
-test('a domain whose senders go by different names is named by its domain', () => {
-  const mixed = [mail('a@joinery.example.test', 'Jonas', 'Quote'), mail('b@joinery.example.test', 'Mira', 'Invoice')];
-  const [row] = collapseGrouped(mixed, withGroupMode(EMPTY_STORE, 'a@joinery.example.test', 'domain'));
-  assert.equal(row.kind === 'group' && row.group.label, 'joinery.example.test');
-});
-
-test('a grouped sender with a single mail in the list keeps an ordinary row', () => {
-  assert.deepEqual(kinds(withGroupMode(EMPTY_STORE, 'ada@freemail.example.test', 'sender')), inbox.map(email => email.subject));
-});
-
-test('no mail is lost or repeated when rows are collapsed', () => {
-  const store = withGroupMode(EMPTY_STORE, orders, 'domain');
-  const uids = mailOf(collapseGrouped(inbox, store)).map(email => email.uid).sort();
-  assert.deepEqual(uids, inbox.map(email => email.uid).sort());
+test('Search is asked for the sender, or for everyone at the domain', () => {
+  assert.equal(searchPersonFor({ ...weekly, emails: [] }), 'news@weekly.example.test');
+  assert.equal(searchPersonFor({ ...parcels, emails: [] }), '@parcels.example.test');
 });

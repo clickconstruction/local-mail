@@ -7,7 +7,7 @@
 import React from 'react';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { groupedDomainFor, resetSender, type SenderPrefStore } from './senderPrefs';
+import { adjustedIn, groupedDomainFor, resetSender, type SenderPrefStore } from './senderPrefs';
 import { describePrefs } from './senderWords';
 
 interface AdjustedSendersProps {
@@ -18,23 +18,23 @@ interface AdjustedSendersProps {
 const RESET = 'inline-flex shrink-0 items-center gap-1 rounded text-xs text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export function AdjustedSenders({ store, change }: AdjustedSendersProps) {
-  const addresses = Object.keys(store.senders).sort();
   // A grouped domain with no adjusted sender of its own still needs a way back.
-  const loneDomains = store.groupedDomains.filter(domain => !addresses.some(address => groupedDomainFor(store, address) === domain));
+  const { addresses, loneDomains } = adjustedIn(store);
   const count = addresses.length + loneDomains.length;
   const ungroup = (domain: string) => change(
-    { ...store, groupedDomains: store.groupedDomains.filter(grouped => grouped !== domain) }, domain + ' is one row per mail again');
+    { ...store, grouped_domains: store.grouped_domains.filter(grouped => grouped !== domain) }, domain + ' is one row per mail again');
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" title="Senders you have adjusted"
+        <button type="button" title="Senders you have adjusted" aria-label={`${count} senders adjusted`}
           className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <SlidersHorizontal className="h-3 w-3" aria-hidden />{count} adjusted
+          <SlidersHorizontal className="h-3 w-3" aria-hidden />{count.toLocaleString()}
+          {/* The word shows where the Inbox's switch leaves room for it. */}
+          <span className="hidden [@container(min-width:21rem)]:inline">adjusted</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 p-0">
         <p className="border-b px-3 py-2 text-sm font-semibold">Senders you have adjusted</p>
-        {count === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">None yet. Every sender is sorted automatically.</p>}
         <ul className="max-h-72 overflow-y-auto">
           {addresses.map(address => (
             <li key={address} className="flex items-center gap-2 border-b px-3 py-1.5 last:border-b-0">

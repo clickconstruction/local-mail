@@ -10,9 +10,9 @@ import { Paperclip, Trash2, FolderOpen } from 'lucide-react';
 import { formatDate, listDate, truncateText } from './format';
 import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME } from './rowSelection';
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
-import type { Group, Rules, Section } from './inbox';
-import { FocusGroup, SenderMenu } from './InboxViews';
-import { GROUP_OPEN_ROWS } from '../senders/senderConfig';
+import type { Group, RowGroup, Section } from './inbox';
+import { FocusGroup } from './InboxViews';
+import { collapseByKey } from '../senders/groupRows';
 import { GroupRow, PriorityMark, type SenderRowsFeature } from '../senders/GroupRow';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
@@ -22,14 +22,14 @@ const PREVIEW_MAX_CHARS = 200;
 interface EmailRowsProps {
   focus?: {
     sections: Section[];
-    rules: Rules;
     filtering: boolean;
-    setRule: (key: string, group?: Group) => void;
     go: (group: Group, page: number) => void;
   };
-  /** Sender controls: grouped senders as one row, and the sender menu on every row. Absent: the list as it was. */
+  /** Sender controls, in the Inbox: grouped senders as one row, and the sender menu on every row. */
   senders?: SenderRowsFeature;
   filteredEmails: Email[];
+  /** The grouped rows among `filteredEmails`. */
+  groups?: RowGroup[];
   currentPage: number;
   pageSize: number;
   /** UID of the mail open in the reading pane; its row stays highlighted. */
@@ -45,6 +45,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   focus,
   senders,
   filteredEmails,
+  groups,
   currentPage,
   pageSize,
   selectedUid,
@@ -56,7 +57,8 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
 }) => {
   const renderRow = (email: Email, arrayIndex: number) => {
     const offset = (currentPage - 1) * pageSize;
-    const emailIndex = focus ? NOT_IN_A_LIST : offset + arrayIndex;
+    // The Inbox is listed in rows, so a mail's place on the page is not its place in the folder.
+    const emailIndex = focus || senders ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
     return (
     // One click shows the mail in the reading pane; a double click opens its preview.
@@ -92,9 +94,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         )}
         <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
         <span className={ROW_BUTTONS_CLASS_NAME}>
-          {senders ? senders.menu(email) : focus && email.sender_key && (
-            <SenderMenu rule={focus.rules[email.sender_key]} setRule={group => focus.setRule(email.sender_key!, group)} />
-          )}
+          {senders?.menu(email)}
           <button
             onClick={(e) => handleMoveClick(email, e)}
             className={`hover:bg-blue-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
@@ -122,13 +122,13 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   };
 
   // Each mail keeps its place in the page, so a mail inside a group still knows its index.
-  const renderRows = (emails: Email[]) => !senders ? emails.map(renderRow) : senders.collapse(emails).map(item =>
+  const renderRows = (emails: Email[], rowGroups: RowGroup[] = []) => !senders ? emails.map(renderRow) : collapseByKey(emails, rowGroups).map(item =>
     item.kind === 'mail' ? renderRow(item.email, emails.indexOf(item.email)) : (
       <GroupRow key={item.group.key} group={item.group} menu={senders.menu(item.group.emails[0])}
         priority={item.group.emails.every(senders.isPriority)}
         startOpen={item.group.emails.some(email => email.uid === selectedUid)}
-        openInSearch={() => senders.openInSearch(item.group)}>
-        {item.group.emails.slice(0, GROUP_OPEN_ROWS).map(email => renderRow(email, emails.indexOf(email)))}
+        openInSearch={senders.openInSearch && (() => senders.openInSearch?.(item.group))}>
+        {item.group.emails.map(email => renderRow(email, emails.indexOf(email)))}
       </GroupRow>
     ));
 
@@ -137,9 +137,9 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
       {focus ? focus.sections.map(section => (
         <FocusGroup key={section.group + String(focus.filtering)} section={section} filtering={focus.filtering}
           go={page => focus.go(section.group, page)}>
-          {renderRows(section.emails)}
+          {renderRows(section.emails, section.groups)}
         </FocusGroup>
-      )) : renderRows(filteredEmails)}
+      )) : renderRows(filteredEmails, groups)}
     </div>
   );
 };

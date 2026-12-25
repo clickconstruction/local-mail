@@ -24,7 +24,7 @@ export function withPeopleHelp(prefs: SenderPrefs, automatic: Group): string {
   const category = categoryFor(prefs, automatic);
   if (category === 'people') return 'Already listed with People';
   if (prefs.priority) return 'Priority mail is always with People';
-  return prefs.withPeople ? 'Stays ' + ONE_OF[category] + ', listed with People in Focus'
+  return prefs.with_people ? 'Stays ' + ONE_OF[category] + ', listed with People in Focus'
     : 'Listed under ' + CATEGORY_LABELS[category] + ' in Focus';
 }
 
@@ -52,7 +52,7 @@ export function describePrefs(prefs: SenderPrefs, groupedDomain?: string): strin
     prefs.category && CATEGORY_LABELS[prefs.category],
     groupedDomain ? 'one row with ' + groupedDomain : prefs.grouped && 'one row',
     prefs.priority && 'priority',
-    prefs.withPeople && 'with People',
+    prefs.with_people && 'with People',
     prefs.notify !== undefined && (prefs.notify ? 'notifies' : 'quiet'),
   ];
   return parts.filter(Boolean).join(' · ');

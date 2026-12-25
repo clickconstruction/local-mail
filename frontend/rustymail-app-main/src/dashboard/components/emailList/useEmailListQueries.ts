@@ -12,7 +12,7 @@ import type { Account } from '../../../types';
 import type { EmailListResponse } from './types';
 import { useCachedFolders } from './useCachedFolders';
 
-import type { FocusRequest, Section } from './inbox';
+import { isInbox, type FocusRequest, type Section } from './inbox';
 
 interface UseEmailListQueriesArgs {
   focus?: FocusRequest;
@@ -47,6 +47,14 @@ export function useEmailListQueries({
         const sections: Section[] = await result.json();
         return { sections, folder: currentFolder, emails: sections.flatMap(s => s.emails),
           count: sections.reduce((n, section) => n + section.count, 0) };
+      }
+      if (isInbox(currentFolder)) {
+        // The Inbox comes as rows: a grouped sender is one row, made before the pages are cut.
+        const response = await authFetch(
+          `${API_BASE_URL}/dashboard/inbox/classic?account_id=${encodeURIComponent(currentAccount.id)}&page=${currentPage}&page_size=${pageSize}`,
+          { signal });
+        if (!response.ok) throw new Error('Failed to fetch emails');
+        return { ...await response.json(), folder: currentFolder };
       }
       const offset = (currentPage - 1) * pageSize;
       const response = await authFetch(

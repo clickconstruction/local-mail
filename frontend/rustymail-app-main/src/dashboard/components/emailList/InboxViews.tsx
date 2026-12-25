@@ -2,15 +2,21 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import React, { useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Ellipsis, Layers, Newspaper, Users } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { groups, type Group, type InboxView, type Section } from './inbox';
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers, Newspaper, Users } from 'lucide-react';
+import type { InboxView, Section } from './inbox';
 
 const labels = { people: 'People', notifications: 'Notifications', newsletters: 'Newsletters' };
 const icons = { people: Users, notifications: Bell, newsletters: Newspaper };
 const accents = { people: 'text-primary', notifications: 'text-sky-600 dark:text-sky-400', newsletters: 'text-amber-700 dark:text-amber-400' };
 
-export function InboxSwitch({ view, choose }: { view: InboxView; choose: (view: InboxView) => void }) {
+interface InboxSwitchProps {
+  view: InboxView;
+  choose: (view: InboxView) => void;
+  /** Something of the Inbox's own at the end of the line, such as the senders the owner adjusted. */
+  extra?: React.ReactNode;
+}
+
+export function InboxSwitch({ view, choose, extra }: InboxSwitchProps) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
       <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
@@ -26,35 +32,13 @@ export function InboxSwitch({ view, choose }: { view: InboxView; choose: (view: 
           );
         })}
       </div>
-      <span className="ml-auto hidden whitespace-nowrap text-xs text-muted-foreground [@container(min-width:19rem)]:inline">
+      {/* The caption shows where there is room for it: later when something else shares the line. */}
+      <span className={'ml-auto hidden whitespace-nowrap text-xs text-muted-foreground ' +
+        (extra ? '[@container(min-width:27rem)]:inline' : '[@container(min-width:19rem)]:inline')}>
         {view === 'classic' ? 'Newest first' : 'People first'}
       </span>
+      {extra && <span className="ml-auto shrink-0 [@container(min-width:27rem)]:ml-0">{extra}</span>}
     </div>
-  );
-}
-
-export function SenderMenu({ rule, setRule }: { rule?: Group; setRule: (group?: Group) => void }) {
-  return (
-    <span onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button className="flex rounded p-0.5 hover:bg-primary/10" title="Group this sender" aria-label="Group this sender">
-            <Ellipsis className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLabel>Group this sender in Focus</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {([...groups, undefined]).map(group => (
-            <DropdownMenuItem key={group ?? 'auto'} onSelect={() => setRule(group)}>
-              <Check className={'mr-2 h-4 w-4 ' + (group === rule ? '' : 'invisible')} />
-              {group ? labels[group] : 'Automatic'}
-            </DropdownMenuItem>
-          ))}
-          <p className="px-2 py-1 text-xs text-muted-foreground">This account only. No mail moves.</p>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </span>
   );
 }
 

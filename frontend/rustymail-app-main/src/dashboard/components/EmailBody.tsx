@@ -8,7 +8,7 @@ import { API_BASE_URL } from '../../config/api';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { useAccount } from '../../contexts/AccountContext';
-import { RefreshCw, Mail, Paperclip, Download, Archive, ChevronDown } from 'lucide-react';
+import { RefreshCw, Mail, Paperclip, Download, Archive } from 'lucide-react';
 import { format } from 'date-fns';
 import { useToast } from '../../hooks/use-toast';
 import type { AttachmentInfo, ListAttachmentsResponse } from '../../types';
@@ -30,6 +30,8 @@ import { authFetch, downloadWithAuth } from '../api/authFetch';
 import { useAuthenticatedImages } from '../hooks/useAuthenticatedImages';
 import MailActions from './mailActions/MailActions';
 import { SendMailDialog } from './SendMailDialog';
+import { MessageWho } from './reader/MessageWho';
+import { ReaderSender } from './senders/ReaderSender';
 
 interface Email {
   id: number;
@@ -44,6 +46,7 @@ interface Email {
   flags: string[];
   body_text: string | null;
   body_html?: string | null;
+  in_reply_to?: string | null;
 }
 
 interface EmailBodyProps {
@@ -338,8 +341,8 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
           <p className="text-base font-medium">Select a message to read</p>
           {currentFolder.toUpperCase() === 'INBOX' && (
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Classic shows the newest mail first. Focus groups mail by type.
-              Use the <strong>…</strong> menu in Focus to change a sender’s group.
+              Classic shows the newest mail first. Focus sorts mail by type.
+              Use a row’s <strong>…</strong> to change how a sender’s mail is shown.
             </p>
           )}
         </CardContent>
@@ -386,6 +389,8 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
   const from = email.from_name && email.from_address ? email.from_name + ' <' + email.from_address + '>'
     : email.from_name || email.from_address || 'Unknown sender';
   const to = email.to_addresses?.join(', ') || '';
+  // Sender controls are for other people's mail: not for the owner's own in Sent or Drafts.
+  const sender = email.from_address?.trim().toLowerCase();
   const date = formatDate(email.date, email.internal_date);
   return (
     <article className="message-reader relative h-full min-h-0 flex flex-col bg-background">
@@ -399,17 +404,11 @@ const MessageReader: React.FC<EmailBodyProps> = ({ currentFolder, selectedEmailC
       <div className="flex-1 overflow-y-auto min-h-0">
         <header className="px-4 py-3">
           <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{subject}</h2>
-          <details className="group mt-1 text-sm">
-            <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground" title="Message details">
-              <span className="min-w-0 truncate">{email.from_name || email.from_address || 'Unknown sender'}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 group-open:rotate-180" aria-hidden />
-              <span className="ml-auto shrink-0 text-xs">{date}</span>
-            </summary>
-            <div className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
-              <p>From: {from}</p>
-              {to && <p>To: {to}</p>}
-            </div>
-          </details>
+          <MessageWho name={email.from_name || email.from_address || 'Unknown sender'} from={from} to={to} date={date}
+            sender={sender && sender !== currentAccount.email_address.toLowerCase() ? (
+              <ReaderSender accountId={currentAccount.id} accountEmail={currentAccount.email_address} address={sender}
+                name={email.from_name} subject={email.subject ?? ''} isReply={!!email.in_reply_to?.trim()} />
+            ) : undefined} />
         </header>
         {formatted ? (
           <div ref={setHtmlBodyElement} className="email-html-content"

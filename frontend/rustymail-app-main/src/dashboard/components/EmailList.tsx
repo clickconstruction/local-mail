@@ -22,7 +22,7 @@ import type {
 import { FolderSelect } from './emailList/FolderSelect';
 import { EmailSearchBar } from './emailList/EmailSearchBar';
 import { InboxSwitch } from './emailList/InboxViews';
-import { readRules, readView, rulesKey, updateRule, viewKey, type Group, type InboxView, type Pages } from './emailList/inbox';
+import { isInbox, readView, viewKey, type InboxView, type Pages } from './emailList/inbox';
 import { EmailRows } from './emailList/EmailRows';
 import { EmailPagination } from './emailList/EmailPagination';
 import { EmailPreviewModal } from './emailList/EmailPreviewModal';
@@ -33,6 +33,7 @@ import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
 import { isDeleteKey, DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { useInboxSenders } from './senders/useInboxSenders';
 
 export type { EmailContext } from './emailList/types';
 
@@ -79,8 +80,9 @@ const EmailList: React.FC<EmailListProps> = ({
   const pageSize = 20;
   const [view, setView] = useState(() => readView(localStorage.getItem(viewKey)));
   const [pages, setPages] = useState<Pages>({});
-  const [rules, setRules] = useState(() => readRules(localStorage.getItem(rulesKey)));
-  const inbox = currentFolder.toUpperCase() === 'INBOX';
+  const inbox = isInbox(currentFolder);
+  // The address a new mail from the sender menu goes to.
+  const [composeTo, setComposeTo] = useState<string>();
   const focused = inbox && view === 'focus';
   const [filter, setFilter] = useState('');
   // Mail on its way to the trash folder: off the list before the server has answered.
@@ -111,13 +113,10 @@ const EmailList: React.FC<EmailListProps> = ({
     localStorage.setItem(viewKey, next);
   }
 
-  function setRule(key: string, group?: Group) {
-    const updated = updateRule(rules, key, group);
-    setRules(updated);
-    setPages({});
-    localStorage.setItem(rulesKey, JSON.stringify(updated));
-    toast({ title: group ? 'Sender grouped in ' + group[0].toUpperCase() + group.slice(1) : 'Automatic grouping restored',
-      description: 'Only the Focus view changed. Your messages stayed in the inbox.' });
+  function openCompose(to?: string) {
+    setComposeTo(to);
+    setDialogEnabled(true);
+    setComposeDialogOpen(true);
   }
 
   // Reset to page 1 and clear search when folder or account changes. This
@@ -158,8 +157,10 @@ const EmailList: React.FC<EmailListProps> = ({
 
   const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({
     currentAccount, currentFolder, currentPage, pageSize,
-    focus: focused ? { pages, rules, filter: searchQuery.trim() ? filter : '' } : undefined,
+    focus: focused ? { pages, filter: searchQuery.trim() ? filter : '' } : undefined,
   });
+  // Grouping a sender can leave fewer pages of rows than the page that was open.
+  if (!focused && data?.page && data.page < currentPage) setCurrentPage(data.page);
 
   // Expose refetch function to parent
   useEffect(() => {
@@ -215,7 +216,7 @@ const EmailList: React.FC<EmailListProps> = ({
   const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
   const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, removeEmail, handleMoveToFolder } = useEmailActions({
     currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
-    firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize,
+    firstRowIndex: shownSections || inbox ? null : (currentPage - 1) * pageSize,
     hideEmail, showEmail, onEmailSelect, setFolderMovePopup });
 
   const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
@@ -247,7 +248,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   // When searching, pagination is based on filtered results
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
-  const totalPages = Math.ceil(displayedCount / pageSize);
+  const totalPages = !searchQuery.trim() && data?.page_count ? data.page_count : Math.ceil(displayedCount / pageSize);
 
   const getFolderDetail = (folderName: string): CachedFolderDetail | undefined => {
     return foldersData?.folder_details?.find(d => d.name === folderName);
@@ -281,6 +282,7 @@ const EmailList: React.FC<EmailListProps> = ({
   // The delete key moves the open mail to the trash folder: the one in the preview, or
   // else the one in the reading pane. The handler is kept in a ref so the one listener
   // always acts on what is on screen now.
+  const senders = useInboxSenders(currentAccount?.id, listRef, openCompose);
   const onDeleteKey = useRef<(event: KeyboardEvent) => void>(() => {});
   const onDeleteAsked = useRef<(uid: number) => void>(() => {});
   useEffect(() => {
@@ -385,10 +387,7 @@ const EmailList: React.FC<EmailListProps> = ({
             <Search className="h-4 w-4" />
           </Button>
           <Button
-            onClick={() => {
-              setDialogEnabled(true);
-              setComposeDialogOpen(true);
-            }}
+            onClick={() => openCompose()}
             size="sm"
             variant="default"
             className="h-8 px-2"
@@ -407,7 +406,7 @@ const EmailList: React.FC<EmailListProps> = ({
         </div>
       </CardHeader>
 
-      {inbox && <InboxSwitch view={view} choose={chooseView} />}
+      {inbox && <InboxSwitch view={view} choose={chooseView} extra={senders.adjusted} />}
       {/* Search Input */}
       {searchVisible && (
         <EmailSearchBar searchQuery={searchQuery} focusCount={focused ? data?.count ?? 0 : undefined}
@@ -431,9 +430,10 @@ const EmailList: React.FC<EmailListProps> = ({
               </p>
             )}
             <EmailRows key={listKey + view + currentPage}
-              focus={shownSections ? { sections: shownSections, rules, filtering: !!searchQuery.trim(), setRule,
+              focus={shownSections ? { sections: shownSections, filtering: !!searchQuery.trim(),
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+              senders={inbox ? senders.rows : undefined}
+              filteredEmails={shownEmails} groups={searchQuery.trim() ? undefined : data?.groups} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
 
             {/* Pagination */}
             {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
@@ -466,6 +466,7 @@ const EmailList: React.FC<EmailListProps> = ({
           }}
           accountEmail={currentAccount?.email_address}
           mode={composeMode}
+          composeTo={composeTo}
           originalEmail={composeOriginalEmail || undefined}
           onSuccess={() => {
           // Immediate refetch (email is queued but not in IMAP yet)

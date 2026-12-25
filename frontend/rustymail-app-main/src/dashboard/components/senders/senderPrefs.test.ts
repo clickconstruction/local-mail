@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EMPTY_STORE, domainCovers, domainOf, groupKeyFor, groupModeFor, isAdjusted, isSharedProvider, notifies, prefsFor,
-  readStore, resetSender, sectionFor, withGroupMode, withSender } from './senderPrefs.ts';
+import { EMPTY_STORE, adjustedIn, domainCovers, domainOf, groupKeyFor, groupModeFor, isAdjusted, isSharedProvider, notifies, prefsFor,
+  hasChanges, readStore, resetSender, sectionFor, storeChanges, withGroupMode, withSender } from './senderPrefs.ts';
 
 const tracking = 'tracking@parcels.example.test';
 const orders = 'Orders@Parcels.Example.Test';
@@ -55,7 +55,7 @@ test('a setting put back to automatic leaves no trace, and a store is never chan
   const cleared = withSender(set, tracking, { category: undefined, priority: false });
   assert.deepEqual(cleared, EMPTY_STORE);
   assert.equal(isAdjusted(cleared, tracking), false);
-  assert.deepEqual(EMPTY_STORE, { senders: {}, groupedDomains: [] });
+  assert.deepEqual(EMPTY_STORE, { senders: {}, grouped_domains: [] });
   assert.deepEqual(prefsFor(set, tracking), { category: 'newsletters', priority: true });
 });
 
@@ -73,7 +73,7 @@ test('reset returns a sender to automatic in everything, its domain\'s grouping 
 test('the owner\'s category beats the automatic one, and priority or "with People" move mail without changing what it is', () => {
   assert.equal(sectionFor({}, 'notifications'), 'notifications');
   assert.equal(sectionFor({ category: 'newsletters' }, 'people'), 'newsletters');
-  assert.equal(sectionFor({ category: 'newsletters', withPeople: true }, 'people'), 'people');
+  assert.equal(sectionFor({ category: 'newsletters', with_people: true }, 'people'), 'people');
   assert.equal(sectionFor({ priority: true }, 'notifications'), 'people');
 });
 
@@ -82,17 +82,37 @@ test('people and priority senders notify unless told otherwise; the rest stay qu
   assert.equal(notifies({}, 'newsletters'), false);
   assert.equal(notifies({ category: 'newsletters' }, 'people'), false);
   assert.equal(notifies({ priority: true }, 'notifications'), true);
-  assert.equal(notifies({ withPeople: true }, 'notifications'), false);
+  assert.equal(notifies({ with_people: true }, 'notifications'), false);
   assert.equal(notifies({ priority: true, notify: false }, 'notifications'), false);
   assert.equal(notifies({ notify: true }, 'newsletters'), true);
 });
 
-test('saved preferences are read back, and anything unreadable is left out', () => {
+test('preferences from the server are read, and anything unreadable is left out', () => {
   const store = withGroupMode(withSender(EMPTY_STORE, tracking, { category: 'newsletters', notify: false }), tracking, 'domain');
-  assert.deepEqual(readStore(JSON.stringify(store)), store);
+  assert.deepEqual(readStore(JSON.parse(JSON.stringify(store))), store);
   assert.deepEqual(readStore(null), EMPTY_STORE);
-  assert.deepEqual(readStore('not json'), EMPTY_STORE);
-  assert.deepEqual(readStore(JSON.stringify({ senders: { 'UPPER@example.test': { priority: true }, plain: { priority: true },
-    'a@example.test': { category: 'junk', priority: 'yes' }, 'b@example.test': { grouped: true } }, groupedDomains: ['x.example.test', 7, ''] })),
-    { senders: { 'b@example.test': { grouped: true } }, groupedDomains: ['x.example.test'] });
+  assert.deepEqual(readStore('not an object'), EMPTY_STORE);
+  assert.deepEqual(readStore({ senders: { 'UPPER@example.test': { priority: true }, plain: { priority: true },
+    'a@example.test': { category: 'junk', priority: 'yes' }, 'b@example.test': { grouped: true } }, grouped_domains: ['x.example.test', 7, ''] }),
+    { senders: { 'b@example.test': { grouped: true } }, grouped_domains: ['x.example.test'] });
+});
+
+test('only what differs is sent to the server', () => {
+  const before = withGroupMode(withSender(withSender(EMPTY_STORE, tracking, { priority: true }), orders, { category: 'people' }), orders, 'domain');
+  assert.equal(hasChanges(storeChanges(before, before)), false);
+  const after = withSender(withGroupMode(before, orders, 'off'), tracking, { priority: true, notify: false });
+  assert.deepEqual(storeChanges(before, after), {
+    senders: { [tracking]: { priority: true, notify: false } },
+    grouped_domains: { 'parcels.example.test': false },
+  });
+  assert.deepEqual(storeChanges(after, resetSender(after, orders)), { senders: { [orders.toLowerCase()]: null }, grouped_domains: {} });
+  assert.deepEqual(storeChanges(EMPTY_STORE, withGroupMode(EMPTY_STORE, orders, 'domain')),
+    { senders: {}, grouped_domains: { 'parcels.example.test': true } });
+});
+
+test('the adjusted list names each sender once, and a grouped domain only when none of them is at it', () => {
+  assert.deepEqual(adjustedIn(EMPTY_STORE), { addresses: [], loneDomains: [] });
+  const grouped = withGroupMode(EMPTY_STORE, orders, 'domain');
+  assert.deepEqual(adjustedIn(grouped), { addresses: [], loneDomains: ['parcels.example.test'] });
+  assert.deepEqual(adjustedIn(withSender(grouped, tracking, { priority: true })), { addresses: [tracking], loneDomains: [] });
 });
