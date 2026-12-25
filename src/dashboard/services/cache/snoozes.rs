@@ -122,13 +122,12 @@ impl CacheService {
     /// Gives a snooze that is still asleep another time. Says whether there was such a snooze.
     pub async fn change_snooze(&self, id: i64, wake_at: DateTime<Utc>) -> Result<bool, CacheError> {
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
-        let changed = sqlx::query(
-            "UPDATE snoozes SET wake_at = ? WHERE id = ? AND returned_at IS NULL",
-        )
-        .bind(wake_at)
-        .bind(id)
-        .execute(pool)
-        .await?;
+        let changed =
+            sqlx::query("UPDATE snoozes SET wake_at = ? WHERE id = ? AND returned_at IS NULL")
+                .bind(wake_at)
+                .bind(id)
+                .execute(pool)
+                .await?;
         Ok(changed.rows_affected() > 0)
     }
 
