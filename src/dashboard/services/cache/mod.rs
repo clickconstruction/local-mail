@@ -27,6 +27,7 @@ pub mod inbox_activity;
 pub mod inbox_rows;
 pub mod mail_decisions;
 mod mail_search;
+pub mod new_mail;
 mod person_summary;
 pub mod process_queue;
 mod search;

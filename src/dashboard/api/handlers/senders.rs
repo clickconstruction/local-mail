@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::dashboard::services::cache::focus::{classify, Group};
+use crate::dashboard::services::cache::new_mail::new_mail_window_seconds;
 use crate::dashboard::services::cache::sender_prefs::SenderPrefChanges;
 use crate::dashboard::services::cache::CacheError;
 use std::collections::HashMap;
@@ -94,4 +95,31 @@ pub async fn automatic_category(mail: web::Json<MailToSort>) -> impl Responder {
         mail.is_reply,
     );
     HttpResponse::Ok().json(serde_json::json!({ "automatic": automatic }))
+}
+
+#[derive(Deserialize)]
+pub struct NewMailQuery {
+    /// The `latest` of the answer before this one. Left out the first time.
+    after: Option<i64>,
+}
+
+/// GET /inbox/new-mail — Inbox mail downloaded since the last answer whose sender
+/// notifies, for the Mac app to announce: sender and subject, never a body.
+/// Read-only, and only the cache: this never checks a mail provider.
+pub async fn new_mail_to_announce(
+    state: Data<DashboardState>,
+    query: web::Query<NewMailQuery>,
+) -> Result<impl Responder, ApiError> {
+    let new_mail = state
+        .cache_service
+        .new_mail_to_announce(
+            query.after,
+            chrono::Utc::now().timestamp(),
+            new_mail_window_seconds(),
+        )
+        .await
+        .map_err(|_| ApiError::InternalError("New mail is unavailable".into()))?;
+    Ok(HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(new_mail))
 }
