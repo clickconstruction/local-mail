@@ -10,7 +10,7 @@ const labels = { people: 'People', notifications: 'Notifications', newsletters: 
 const icons = { people: Users, notifications: Bell, newsletters: Newspaper };
 const accents = { people: 'text-primary', notifications: 'text-sky-600 dark:text-sky-400', newsletters: 'text-amber-700 dark:text-amber-400' };
 
-export function InboxSwitch({ view, choose }: { view: InboxView; choose: (view: InboxView) => void }) {
+export function InboxSwitch({ view, choose, extra }: { view: InboxView; choose: (view: InboxView) => void; extra?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
       <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
@@ -26,8 +26,11 @@ export function InboxSwitch({ view, choose }: { view: InboxView; choose: (view: 
           );
         })}
       </div>
-      <span className="ml-auto hidden whitespace-nowrap text-xs text-muted-foreground [@container(min-width:19rem)]:inline">
-        {view === 'classic' ? 'Newest first' : 'People first'}
+      <span className="ml-auto flex items-center gap-2">
+        <span className="hidden whitespace-nowrap text-xs text-muted-foreground [@container(min-width:19rem)]:inline">
+          {view === 'classic' ? 'Newest first' : 'People first'}
+        </span>
+        {extra}
       </span>
     </div>
   );

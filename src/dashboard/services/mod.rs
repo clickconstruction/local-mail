@@ -52,6 +52,7 @@ pub mod outbox_worker;
 pub mod process;
 pub mod smtp;
 pub mod smtp_auth;
+pub mod snooze;
 pub mod sync;
 pub mod sync_backoff;
 pub mod sync_binary;

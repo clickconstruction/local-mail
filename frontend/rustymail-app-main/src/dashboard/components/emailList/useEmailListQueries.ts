@@ -11,6 +11,8 @@ import { authFetch } from '../../api/authFetch';
 import type { Account } from '../../../types';
 import type { EmailListResponse } from './types';
 import { useCachedFolders } from './useCachedFolders';
+import { isSnoozedView } from '../snooze/snoozeState';
+import { fetchSnoozed } from '../snooze/useSnoozes';
 
 import type { FocusRequest, Section } from './inbox';
 
@@ -48,6 +50,8 @@ export function useEmailListQueries({
         return { sections, folder: currentFolder, emails: sections.flatMap(s => s.emails),
           count: sections.reduce((n, section) => n + section.count, 0) };
       }
+      // The Snoozed list is this computer's own: no folder on the mail server holds it.
+      if (isSnoozedView(currentFolder)) return fetchSnoozed(currentAccount.id);
       const offset = (currentPage - 1) * pageSize;
       const response = await authFetch(
         `${API_BASE_URL}/dashboard/emails?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&limit=${pageSize}&offset=${offset}`

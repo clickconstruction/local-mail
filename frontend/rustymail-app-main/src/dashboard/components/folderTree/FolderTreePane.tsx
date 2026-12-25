@@ -12,6 +12,7 @@ import { useAccount } from '@/contexts/AccountContext';
 import { useCachedFolders } from '../emailList/useCachedFolders';
 import { INBOX, ancestorPaths, folderDelimiter, folderTree, visibleRows } from './folderTree';
 import { useCollapsedFolders } from './useCollapsedFolders';
+import { SnoozedFolderRow } from '../snooze/SnoozedEntries';
 
 // One level of nesting, in rem.
 const INDENT_REM = 0.875;
@@ -55,8 +56,8 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
         const unseen = isOpen ? node.unseen : node.unseenWithin;
         const Icon = node.path === INBOX ? Inbox : Folder;
         return (
+          <React.Fragment key={node.path}>
           <div
-            key={node.path}
             className={`flex items-center pr-2 ${isCurrent ? 'bg-primary/10 font-medium' : 'hover:bg-muted/50'}`}
             style={{ paddingLeft: `${depth * INDENT_REM + 0.25}rem` }}
           >
@@ -85,6 +86,10 @@ const FolderTreePane: React.FC<FolderTreePaneProps> = ({ currentFolder, setCurre
               {unseen > 0 && <span className="ml-auto pl-1 text-xs tabular-nums text-muted-foreground">{unseen}</span>}
             </button>
           </div>
+          {node.path === INBOX && (
+            <SnoozedFolderRow currentFolder={currentFolder} setCurrentFolder={setCurrentFolder} indentRem={(depth + 1) * INDENT_REM + 0.25} />
+          )}
+          </React.Fragment>
         );
       })}
       </div>
