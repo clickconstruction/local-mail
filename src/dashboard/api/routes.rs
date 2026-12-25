@@ -110,6 +110,24 @@ pub fn configure_routes() -> impl HttpServiceFactory {
         )
         .route("/inbox/activity", web::get().to(handlers::inbox_activity))
         .route("/inbox/focus", web::post().to(handlers::focus_inbox))
+        .route("/inbox/classic", web::get().to(handlers::classic_inbox))
+        // Sender controls: the owner's settings for a sender's mail in the Inbox
+        .route(
+            "/senders/preferences",
+            web::get().to(handlers::get_sender_preferences),
+        )
+        .route(
+            "/senders/preferences",
+            web::post().to(handlers::change_sender_preferences),
+        )
+        .route(
+            "/senders/preferences/import",
+            web::post().to(handlers::import_sender_rules),
+        )
+        .route(
+            "/senders/automatic",
+            web::post().to(handlers::automatic_category),
+        )
         .route("/emails", web::get().to(handlers::get_cached_emails))
         // Search over every folder and account
         .route("/search", web::get().to(handlers::search_mail))

@@ -18,7 +18,7 @@ pub async fn inbox_activity(state: Data<DashboardState>) -> Result<impl Responde
         .json(rows))
 }
 
-/// Read-only. The request body keeps sender preferences and filter text out of URLs.
+/// Read-only. The request body keeps the filter text out of URLs.
 pub async fn focus_inbox(
     state: Data<DashboardState>,
     request: web::Json<crate::dashboard::services::cache::focus::FocusRequest>,
@@ -30,6 +30,29 @@ pub async fn focus_inbox(
         .await
         .map_err(|_| ApiError::InternalError("Could not group the cached inbox".into()))?;
     Ok(HttpResponse::Ok().json(sections))
+}
+
+#[derive(Deserialize)]
+pub struct ClassicInboxQuery {
+    account_id: String,
+    page: Option<usize>,
+    /// Rows on a page. A grouped sender or domain is one row.
+    page_size: usize,
+}
+
+/// GET /inbox/classic — one page of the cached Inbox, newest first, as rows.
+/// Read-only.
+pub async fn classic_inbox(
+    state: Data<DashboardState>,
+    query: web::Query<ClassicInboxQuery>,
+) -> Result<impl Responder, ApiError> {
+    validate_account_exists(&query.account_id, &state).await?;
+    let inbox = state
+        .cache_service
+        .classic_inbox(&query.account_id, query.page.unwrap_or(1), query.page_size)
+        .await
+        .map_err(|_| ApiError::InternalError("Could not list the cached inbox".into()))?;
+    Ok(HttpResponse::Ok().json(inbox))
 }
 
 pub async fn get_cached_emails(

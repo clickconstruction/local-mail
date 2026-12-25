@@ -5,7 +5,7 @@
 
 //! Everything to and from one address, summed up for the search screen's person view.
 
-use super::mail_search::push_person_condition;
+use super::mail_search::{push_person_condition, push_sender_condition};
 use super::*;
 use crate::dashboard::services::mail_search::{PersonFolder, PersonSummary};
 use sqlx::{QueryBuilder, Sqlite};
@@ -26,9 +26,7 @@ impl CacheService {
 
         let mut from = QueryBuilder::<Sqlite>::new("SELECT COUNT(*)");
         from.push(MAIL_OF_FOLDERS);
-        from.push("e.from_address = ");
-        from.push_bind(address.to_string());
-        from.push(" COLLATE NOCASE");
+        push_sender_condition(&mut from, address);
         push_account(&mut from, account_id);
         let mails_from: i64 = from.build_query_scalar().fetch_one(pool).await?;
 
@@ -44,12 +42,15 @@ impl CacheService {
 
         let mut name = QueryBuilder::<Sqlite>::new("SELECT e.from_name");
         name.push(MAIL_OF_FOLDERS);
-        name.push("e.from_name IS NOT NULL AND e.from_name <> '' AND e.from_address = ");
-        name.push_bind(address.to_string());
-        name.push(" COLLATE NOCASE");
+        name.push("e.from_name IS NOT NULL AND e.from_name <> '' AND ");
+        push_sender_condition(&mut name, address);
         push_account(&mut name, account_id);
         name.push(" ORDER BY COALESCE(e.date, e.internal_date) DESC LIMIT 1");
-        let name: Option<String> = name.build_query_scalar().fetch_optional(pool).await?;
+        // A whole domain ("@domain") is several senders: none of their names stands for it.
+        let name: Option<String> = match address.starts_with('@') {
+            true => None,
+            false => name.build_query_scalar().fetch_optional(pool).await?,
+        };
 
         let mut folders =
             QueryBuilder::<Sqlite>::new("SELECT f.account_id, f.name, COUNT(*) AS mails");

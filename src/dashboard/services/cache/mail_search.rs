@@ -212,12 +212,32 @@ fn push_filters(qb: &mut QueryBuilder<Sqlite>, request: &MailSearchRequest) {
     }
 }
 
-/// Mail from `address`, or with it among the To and Cc addresses.
+/// What stands before a domain to mean everyone at it, as in `@example.test`.
+const EVERYONE_AT: char = '@';
+
+/// Mail sent by `who`: an address, or `@domain` for everyone at a domain and its
+/// subdomains.
+pub(super) fn push_sender_condition(qb: &mut QueryBuilder<Sqlite>, who: &str) {
+    let Some(domain) = who.strip_prefix(EVERYONE_AT) else {
+        qb.push("e.from_address = ");
+        qb.push_bind(who.to_string());
+        qb.push(" COLLATE NOCASE");
+        return;
+    };
+    let domain = like_literal(domain);
+    qb.push("(e.from_address LIKE ");
+    qb.push_bind(format!("%{EVERYONE_AT}{domain}"));
+    qb.push(format!(" ESCAPE '{LIKE_ESCAPE}' OR e.from_address LIKE "));
+    qb.push_bind(format!("%{EVERYONE_AT}%.{domain}"));
+    qb.push(format!(" ESCAPE '{LIKE_ESCAPE}')"));
+}
+
+/// Mail from `address`, or with it among the To and Cc addresses. `@domain` stands
+/// for everyone at a domain.
 pub(super) fn push_person_condition(qb: &mut QueryBuilder<Sqlite>, address: &str) {
     let anywhere = format!("%{}%", like_literal(address));
-    qb.push("(e.from_address = ");
-    qb.push_bind(address.to_string());
-    qb.push(" COLLATE NOCASE");
+    qb.push("(");
+    push_sender_condition(qb, address);
     for column in ["e.to_addresses", "e.cc_addresses"] {
         qb.push(format!(" OR {column} LIKE "));
         qb.push_bind(anywhere.clone());
