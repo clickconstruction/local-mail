@@ -83,6 +83,7 @@ MICROSOFT_SETUP_HINT="Microsoft sign-in is not set up yet. Open $APP_NAME > Sett
     export VITE_TOP_BAR_MAIL_ONLY=true # the top bar keeps to mail; the adapter, AI provider and model pickers move to the Models tab
     [[ -d node_modules ]] || npm ci
     export VITE_DASHBOARD_LAYOUT=workbench # A rail down the left (Process, Mail, Search, Waiting, Tasks; the server's screens behind Developer), a search box in the top bar, and the folder tree beside the mail list.
+    export VITE_SENDER_NOTIFICATIONS=true # a sender's settings show "Notify me": this app posts the new-mail notifications it decides (NewMailNotifier.swift)
     VITE_API_URL=/api VITE_APP_TITLE="$APP_NAME" VITE_MICROSOFT_SETUP_HINT="$MICROSOFT_SETUP_HINT" REST_HOST=127.0.0.1 DASHBOARD_HOST=127.0.0.1 \
         REST_PORT="${REST_PORT:-9467}" DASHBOARD_PORT="${DASHBOARD_PORT:-9469}" npx vite build
 )
