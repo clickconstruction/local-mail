@@ -16,8 +16,8 @@ interface ReaderEmptyProps {
 
 const INBOX_HINT = (
   <>
-    Classic shows the newest mail first. Focus groups mail by type.
-    Use the <strong>…</strong> menu in Focus to change a sender’s group.
+    Classic shows the newest mail first. Focus sorts mail by type.
+    Use a row’s <strong>…</strong> to change how a sender’s mail is shown.
   </>
 );
 

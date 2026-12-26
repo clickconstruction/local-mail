@@ -3,21 +3,24 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRules, readView, updateRule } from './inbox.ts';
+import { readRules, readView, rulesLeft } from './inbox.ts';
 
 test('Classic is the fallback and Focus requires a remembered choice', () => {
   for (const saved of [null, 'classic', '', 'garbage']) assert.equal(readView(saved), 'classic');
   assert.equal(readView('focus'), 'focus');
 });
 
-test('sender exceptions can be changed or reset independently', () => {
+test('saved sender categories are read back, and anything else is left out', () => {
   const a = 'a'.repeat(64);
   const b = 'b'.repeat(64);
-  const before = updateRule({}, a, 'notifications');
-  const after = updateRule(updateRule(before, b, 'people'), a, 'newsletters');
-  assert.deepEqual(readRules(JSON.stringify(after)), { [a]: 'newsletters', [b]: 'people' });
-  assert.deepEqual(updateRule(after, a), { [b]: 'people' });
-  assert.equal(before[a], 'notifications');
+  assert.deepEqual(readRules(JSON.stringify({ [a]: 'newsletters', [b]: 'people' })), { [a]: 'newsletters', [b]: 'people' });
   assert.deepEqual(readRules('invalid'), {});
   assert.deepEqual(readRules(JSON.stringify({ [a]: 'junk', plain: 'people' })), {});
+});
+
+test('the browser forgets only the saved choices the server took over', () => {
+  const a = 'a'.repeat(64);
+  const b = 'b'.repeat(64);
+  assert.deepEqual(rulesLeft({ [a]: 'people', [b]: 'newsletters' }, [a]), { [b]: 'newsletters' });
+  assert.deepEqual(rulesLeft({ [a]: 'people' }, [a, b]), {});
 });

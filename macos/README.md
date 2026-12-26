@@ -216,11 +216,33 @@ highlighted; an account added after resuming starts downloading as soon as it co
 With an account connected, Local Mail opens **Mail** even when downloads are
 paused. **Classic** lists the cached Inbox newest first. **Focus** uses local
 sender, reply and subject rules to show People first, then Notifications and
-Newsletters. Each section has its own pages. In the **…** menu on a message, choose
-**Group this sender in Focus** to group all mail from that sender for this account, or
-choose **Automatic** to undo the override. The dashboard remembers the view and account-specific sender
-preferences (hashed keys) locally. Grouping does not move or mark messages.
+Newsletters. Each section has its own pages. The dashboard remembers the view.
 **Process** still offers one-at-a-time and batch decisions.
+
+### Sender settings
+
+Each sender can be shown your way in the Inbox. Point at a message, open its **…**
+menu and choose **Sender settings**, or open a message and press the sender's name
+(or **W**). A grouped row has its own **…** button for the same menu. The menu shows
+how much mail you have exchanged with them, starts a **New mail** to them, opens
+**Their mail** in Search, and holds four settings:
+
+- **Category**: People, Notifications or Newsletters. **Automatic** goes back to
+  what Local Mail works out by itself.
+- **Group**: one row for all their Inbox mail, **By sender** or **By domain**.
+  The row shows how many mails it holds and how many are unread; press it to see
+  the newest five and a link to all of them in Search. Shared mail providers
+  cannot be grouped by domain.
+- **Priority**: marks their mail, lists it with People, and keeps it on top in
+  Focus while it is unread.
+- **Show with People**: lists their mail with People in Focus without changing
+  its category.
+
+The button beside **Classic** and **Focus** lists every sender you have adjusted,
+each with **Reset**. Settings are per account and are kept by the Local Mail
+server on this Mac, so they survive a restart and a cleared browser. None of
+them moves, marks or deletes mail. Sender choices made in an earlier version are
+taken over the first time the Inbox opens.
 
 ### Folders beside the mail list
 

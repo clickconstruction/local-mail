@@ -2,17 +2,25 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import React, { useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers, Newspaper, Users } from 'lucide-react';
-import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
-import { groups, type Group, type InboxView, type Section } from './inbox';
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers, Newspaper, Users } from 'lucide-react';
+import type { InboxView, Section } from './inbox';
 
 const labels = { people: 'People', notifications: 'Notifications', newsletters: 'Newsletters' };
 const icons = { people: Users, notifications: Bell, newsletters: Newspaper };
 const accents = { people: 'text-primary', notifications: 'text-sky-600 dark:text-sky-400', newsletters: 'text-amber-700 dark:text-amber-400' };
 
-export function InboxSwitch({ view, choose, extra }: { view: InboxView; choose: (view: InboxView) => void; extra?: React.ReactNode }) {
+interface InboxSwitchProps {
+  view: InboxView;
+  choose: (view: InboxView) => void;
+  /** Something of the Inbox's own at the end of the line. */
+  extra?: React.ReactNode;
+  /** The senders the owner adjusted, when there are any. They take the caption's room in a narrow list. */
+  adjusted?: React.ReactNode;
+}
+
+export function InboxSwitch({ view, choose, extra, adjusted }: InboxSwitchProps) {
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
       <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
         {(['classic', 'focus'] as const).map(mode => {
           const Icon = mode === 'classic' ? Clock3 : Layers;
@@ -27,38 +35,15 @@ export function InboxSwitch({ view, choose, extra }: { view: InboxView; choose: 
         })}
       </div>
       <span className="ml-auto flex items-center gap-2">
-        <span className="hidden whitespace-nowrap text-xs text-muted-foreground [@container(min-width:19rem)]:inline">
+        {/* The caption shows where there is room for it: later when the adjusted senders share the line. */}
+        <span className={'hidden whitespace-nowrap text-xs text-muted-foreground ' +
+          (adjusted ? '[@container(min-width:27rem)]:inline' : '[@container(min-width:19rem)]:inline')}>
           {view === 'classic' ? 'Newest first' : 'People first'}
         </span>
+        {adjusted}
         {extra}
       </span>
     </div>
-  );
-}
-
-export interface SenderGroupChoice {
-  rule?: Group;
-  setRule: (group?: Group) => void;
-}
-
-/** The entry of a row's More menu that says where Focus lists this sender's mail. */
-export function SenderGroupMenu({ rule, setRule }: SenderGroupChoice) {
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <Layers aria-hidden className="mr-2 h-4 w-4 text-muted-foreground" />
-        Group this sender in Focus
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>
-        {([...groups, undefined]).map(group => (
-          <DropdownMenuItem key={group ?? 'auto'} onSelect={() => setRule(group)}>
-            <Check className={'mr-2 h-4 w-4 ' + (group === rule ? '' : 'invisible')} />
-            {group ? labels[group] : 'Automatic'}
-          </DropdownMenuItem>
-        ))}
-        <p className="px-2 py-1 text-xs text-muted-foreground">This account only. No mail moves.</p>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
   );
 }
 

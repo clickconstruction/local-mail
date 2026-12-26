@@ -40,6 +40,8 @@ interface SendMailDialogProps {
   };
   // Who a forward goes to, when that is already known.
   forwardTo?: string;
+  // Who a new mail goes to, when it is started from a sender.
+  composeTo?: string;
 }
 
 export function SendMailDialog({
@@ -51,6 +53,7 @@ export function SendMailDialog({
   originalEmail,
   emailContext,
   forwardTo,
+  composeTo,
 }: SendMailDialogProps) {
   const { toast } = useToast();
   const [sending, setSending] = useState(false);
@@ -106,7 +109,7 @@ export function SendMailDialog({
         }
       } else if (mode === 'compose') {
         // Reset form for new compose
-        setToInput('');
+        setToInput(composeTo ?? '');
         setCcInput('');
         setBccInput('');
         setAiInstructions('');

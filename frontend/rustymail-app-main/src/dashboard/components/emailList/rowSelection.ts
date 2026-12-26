@@ -19,3 +19,14 @@ const ROW_UNSELECTED = 'border-l-transparent hover:bg-muted';
 export function emailRowClassName(isSelected: boolean): string {
   return `${ROW_BASE} ${isSelected ? ROW_SELECTED : ROW_UNSELECTED}`;
 }
+
+// A grouped row has one button of its own, which opens its sender's settings. It leaves
+// the line to the subject until the mouse is over the row or the keyboard is on it. It is
+// clipped, never display:none, so Tab still reaches it. It also stays while its menu is
+// showing: the menu hangs from the button, and would jump across the list if the button
+// were clipped away under it.
+export const ROW_BUTTONS_CLASS_NAME =
+  'flex items-center gap-1 flex-shrink-0 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only group-has-[[data-state=open]]:not-sr-only';
+
+// A ring in the theme's colour marks the button the keyboard is on.
+export const ROW_BUTTON_FOCUS_CLASS_NAME = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

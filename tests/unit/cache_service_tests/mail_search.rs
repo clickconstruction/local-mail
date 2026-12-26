@@ -348,6 +348,24 @@ async fn filters_narrow_the_search_and_work_without_any_text() {
         vec!["Tile choice", "Signed contract"],
         "without text the newest comes first"
     );
+    let from_her_firm = MailSearchRequest {
+        person: Some("@hollis.example".to_string()),
+        ..search("")
+    };
+    assert_eq!(
+        subjects(&run(&service, &from_her_firm).await),
+        vec!["Tile choice", "Signed contract"],
+        "\"@domain\" is everyone at the domain"
+    );
+    let from_part_of_a_domain = MailSearchRequest {
+        person: Some("@ollis.example".to_string()),
+        ..search("")
+    };
+    assert_eq!(
+        run(&service, &from_part_of_a_domain).await.total_mails,
+        0,
+        "a domain is matched whole"
+    );
     let to_recipient = MailSearchRequest {
         person: Some("recipient@example.com".to_string()),
         ..search("tile")

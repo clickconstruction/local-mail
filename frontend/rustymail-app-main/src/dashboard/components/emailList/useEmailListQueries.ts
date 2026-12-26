@@ -14,7 +14,7 @@ import { useCachedFolders } from './useCachedFolders';
 import { isSnoozedView } from '../snooze/snoozeState';
 import { fetchSnoozed } from '../snooze/useSnoozes';
 
-import type { FocusRequest, Section } from './inbox';
+import { isInbox, type FocusRequest, type Section } from './inbox';
 
 interface UseEmailListQueriesArgs {
   focus?: FocusRequest;
@@ -52,6 +52,14 @@ export function useEmailListQueries({
       }
       // The Snoozed list is this computer's own: no folder on the mail server holds it.
       if (isSnoozedView(currentFolder)) return fetchSnoozed(currentAccount.id);
+      if (isInbox(currentFolder)) {
+        // The Inbox comes as rows: a grouped sender is one row, made before the pages are cut.
+        const response = await authFetch(
+          `${API_BASE_URL}/dashboard/inbox/classic?account_id=${encodeURIComponent(currentAccount.id)}&page=${currentPage}&page_size=${pageSize}`,
+          { signal });
+        if (!response.ok) throw new Error('Failed to fetch emails');
+        return { ...await response.json(), folder: currentFolder };
+      }
       const offset = (currentPage - 1) * pageSize;
       const response = await authFetch(
         `${API_BASE_URL}/dashboard/emails?account_id=${encodeURIComponent(currentAccount.id)}&folder=${encodeURIComponent(currentFolder)}&limit=${pageSize}&offset=${offset}`

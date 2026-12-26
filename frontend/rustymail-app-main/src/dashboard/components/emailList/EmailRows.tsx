@@ -10,10 +10,12 @@ import { Paperclip } from 'lucide-react';
 import { formatDate, listDate, truncateText } from './format';
 import { emailRowClassName } from './rowSelection';
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
-import type { Group, Rules, Section } from './inbox';
+import type { Group, RowGroup, Section } from './inbox';
 import { FocusGroup } from './InboxViews';
 import { RowQuickActions, type RowQuickActionsHandlers } from './quickActions/RowQuickActions';
 import { STRIP_HOST_CLASS_NAME, rowWithStripClassName } from './quickActions/stripLook';
+import { collapseByKey } from '../senders/groupRows';
+import { GroupRow, PriorityMark, type SenderRowsFeature } from '../senders/GroupRow';
 import { BackDot, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
 import { snoozeOf, wakeHeading, type RowSnooze } from '../snooze/snoozeRows';
 import { canSnoozeIn, isAsleep, isFreshlyBack } from '../snooze/snoozeState';
@@ -25,12 +27,14 @@ const PREVIEW_MAX_CHARS = 200;
 interface EmailRowsProps {
   focus?: {
     sections: Section[];
-    rules: Rules;
     filtering: boolean;
-    setRule: (key: string, group?: Group) => void;
     go: (group: Group, page: number) => void;
   };
+  /** Sender controls, in the Inbox: grouped senders as one row, and the sender menu from every row. */
+  senders?: SenderRowsFeature;
   filteredEmails: Email[];
+  /** The grouped rows among `filteredEmails`. */
+  groups?: RowGroup[];
   currentPage: number;
   pageSize: number;
   /** UID of the mail open in the reading pane; its row stays highlighted. */
@@ -46,7 +50,9 @@ interface EmailRowsProps {
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
   focus,
+  senders,
   filteredEmails,
+  groups,
   currentPage,
   pageSize,
   selectedUid,
@@ -56,9 +62,11 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   quickActions,
   snooze,
 }) => {
-  const renderRows = (emails: Email[]) => emails.map((email, arrayIndex) => {
+  const renderRow = (email: Email, emails: Email[]) => {
+    const arrayIndex = emails.indexOf(email);
     const offset = (currentPage - 1) * pageSize;
-    const emailIndex = focus ? NOT_IN_A_LIST : offset + arrayIndex;
+    // The Inbox is listed in rows, so a mail's place on the page is not its place in the folder.
+    const emailIndex = focus || senders ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
     const state = snooze && snoozeOf(snooze, email);
     const heading = snooze ? wakeHeading(snooze, email, emails[arrayIndex - 1]) : null;
@@ -82,14 +90,17 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         {isFreshlyBack(state) ? <BackDot state={state} /> : email.flags.includes('Seen') ? null : (
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
-        <span className="flex-1 min-w-0 truncate text-sm font-semibold">
+        <span className="min-w-0 truncate text-sm font-semibold">
           {(currentFolder === 'INBOX.Sent' || currentFolder === 'INBOX.Outbox' || currentFolder === 'INBOX.Drafts')
             ? (email.to_addresses && email.to_addresses.length > 0
                 ? email.to_addresses.join(', ')
                 : 'No recipients')
             : (email.from_name || email.from_address || 'Unknown sender')}
         </span>
-        {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
+        {senders?.isPriority(email) && <PriorityMark />}
+        <span className="ml-auto flex flex-shrink-0 items-center">
+          {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
+        </span>
       </div>
       {/* Lines 2 and 3, with the strip of quick actions lying over their end while the mouse is
           over the row or the keyboard is on the strip. */}
@@ -108,23 +119,32 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         )}
         <RowQuickActions email={email} isSelected={isSelected} {...quickActions}
           snooze={snooze && canSnoozeIn(currentFolder) ? { isAsleep: isAsleep(state) } : undefined}
-          senderGroup={focus && email.sender_key
-            ? { rule: focus.rules[email.sender_key], setRule: group => focus.setRule(email.sender_key!, group) }
-            : undefined} />
+          senderMenu={senders && (host => senders.menu(email, host))} />
       </div>
     </div>
     </React.Fragment>
     );
-  });
+  };
+
+  // Each mail keeps its place in the page, so a mail inside a group still knows its index.
+  const renderRows = (emails: Email[], rowGroups: RowGroup[] = []) => !senders ? emails.map(email => renderRow(email, emails)) : collapseByKey(emails, rowGroups).map(item =>
+    item.kind === 'mail' ? renderRow(item.email, emails) : (
+      <GroupRow key={item.group.key} group={item.group} menu={senders.menu(item.group.emails[0])}
+        priority={item.group.emails.every(senders.isPriority)}
+        startOpen={item.group.emails.some(email => email.uid === selectedUid)}
+        openInSearch={senders.openInSearch && (() => senders.openInSearch?.(item.group))}>
+        {item.group.emails.map(email => renderRow(email, emails))}
+      </GroupRow>
+    ));
 
   return (
     <div className="flex-1 overflow-y-auto min-h-0">
       {focus ? focus.sections.map(section => (
         <FocusGroup key={section.group + String(focus.filtering)} section={section} filtering={focus.filtering}
           go={page => focus.go(section.group, page)}>
-          {renderRows(section.emails)}
+          {renderRows(section.emails, section.groups)}
         </FocusGroup>
-      )) : renderRows(filteredEmails)}
+      )) : renderRows(filteredEmails, groups)}
     </div>
   );
 };

@@ -253,3 +253,46 @@ async fn a_snooze_whose_mail_left_the_inbox_is_dropped_when_its_time_comes() {
     assert_eq!(left, 0);
     cleanup_test_db("snooze_mail_gone");
 }
+
+/// The Inbox's rows as (count, group counts, uids), read the way the dashboard gets them.
+async fn classic_rows(service: &CacheService) -> (u64, Vec<u64>, Vec<u64>) {
+    let inbox = service.classic_inbox(OWNER, 1, 50).await.unwrap();
+    let inbox = serde_json::to_value(inbox).unwrap();
+    let numbers = |list: &serde_json::Value, key: &str| -> Vec<u64> {
+        let items = list.as_array().unwrap().iter();
+        items.map(|item| item[key].as_u64().unwrap()).collect()
+    };
+    (
+        inbox["count"].as_u64().unwrap(),
+        numbers(&inbox["groups"], "count"),
+        numbers(&inbox["emails"], "uid"),
+    )
+}
+
+#[tokio::test]
+#[serial]
+async fn the_inbox_rows_and_a_grouped_sender_leave_out_snoozed_mail_until_it_is_back() {
+    use rustymail::dashboard::services::cache::focus::FocusRequest;
+    let service = inbox_of_three("snooze_in_rows").await;
+    let grouped =
+        serde_json::json!({ "account_id": OWNER, "senders": { KAREN: { "grouped": true } } });
+    service
+        .change_sender_prefs(&serde_json::from_value(grouped).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(classic_rows(&service).await, (3, vec![3], vec![3, 2, 1]));
+
+    let id = snooze_for(&service, 3, 2).await;
+    assert_eq!(classic_rows(&service).await, (2, vec![2], vec![2, 1]));
+    let focus: FocusRequest =
+        serde_json::from_value(serde_json::json!({ "account_id": OWNER })).unwrap();
+    let sections = serde_json::to_value(service.focus_inbox(&focus).await.unwrap()).unwrap();
+    assert_eq!(
+        sections[0]["count"], 2,
+        "People leaves the snoozed mail out too"
+    );
+
+    snooze::wake_now(&service, id, Utc::now()).await.unwrap();
+    assert_eq!(classic_rows(&service).await, (3, vec![3], vec![3, 2, 1]));
+    cleanup_test_db("snooze_in_rows");
+}

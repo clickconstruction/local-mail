@@ -5,10 +5,13 @@
 
 // Types shared by the email list and its parts.
 
-import type { Section } from './inbox';
+import type { Group, RowGroup, Section } from './inbox';
 
 export interface Email {
-  sender_key?: string | null;
+  /** Inbox lists: the category chosen for this mail when its sender has none set. */
+  automatic?: Group;
+  /** Inbox lists: the grouped row this mail is listed under. */
+  group_key?: string;
   id: number;
   uid: number;
   message_id: string | null;
@@ -29,6 +32,10 @@ export interface EmailListResponse {
   emails: Email[];
   folder: string;
   count: number;
+  /** The Inbox in Classic: the grouped rows on this page, and its pages of rows. */
+  groups?: RowGroup[];
+  page?: number;
+  page_count?: number;
 }
 
 export interface CachedFolderDetail {

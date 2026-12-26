@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Focus changes presentation only. No IMAP operations or Process decisions.
+use super::inbox_rows::{RowBuilder, RowPage};
 use super::*;
-use futures_util::TryStreamExt;
 use sha2::{Digest, Sha256};
 
 const PAGE_SIZE: usize = 5;
@@ -23,33 +23,28 @@ pub struct FocusRequest {
     #[serde(default)]
     pub pages: HashMap<Group, usize>,
     #[serde(default)]
-    pub rules: HashMap<String, Group>,
-    #[serde(default)]
     pub filter: String,
 }
 
 #[derive(Serialize)]
 pub struct Section {
     group: Group,
+    /// Mails in the section. Its pages are counted in rows, which can be fewer.
     count: usize,
-    page: usize,
-    page_count: usize,
-    emails: Vec<FocusEmail>,
-}
-
-#[derive(Serialize)]
-struct FocusEmail {
     #[serde(flatten)]
-    email: CachedEmail,
-    sender_key: Option<String>,
+    rows: RowPage,
 }
 
-// No plain-text sender or account in the browser's preference keys.
-fn sender_key(account: &str, sender: &str) -> String {
+/// How an earlier version named a sender in the browser's saved choices, so that
+/// no plain-text sender or account was kept there. Only the import of those
+/// choices still reads it.
+pub(super) fn sender_key(account: &str, sender: &str) -> String {
     hex::encode(Sha256::digest(format!("{account}\0{sender}")))
 }
 
-fn classify(sender: &str, subject: &str, reply: bool) -> Group {
+/// The category of a mail whose sender the owner has not given one.
+/// `sender` is a lower-case address.
+pub fn classify(sender: &str, subject: &str, reply: bool) -> Group {
     use Group::*;
     let local = sender.split('@').next().unwrap_or_default();
     let mailbox = local.split('+').next().unwrap_or_default();
@@ -117,88 +112,45 @@ fn classify(sender: &str, subject: &str, reply: bool) -> Group {
 }
 
 impl CacheService {
-    /// Group the entire cached Inbox before paging. Snoozed mail is left out until it
-    /// is back, and is then as new as its return. Only decode bodies for the
-    /// rows displayed, in one snapshot, even when many recent messages are bulk.
+    /// Sort the entire cached Inbox into sections and rows before paging. Snoozed
+    /// mail is left out until it is back, and is then as new as its return. Only
+    /// decode bodies for the rows displayed, in one snapshot, even when many
+    /// recent messages are bulk. The owner's sender settings win over `classify`.
     pub async fn focus_inbox(&self, request: &FocusRequest) -> Result<Vec<Section>, CacheError> {
+        let store = self.sender_prefs(&request.account_id).await?;
         let pool = self.db_pool.as_ref().ok_or(CacheError::NotInitialized)?;
         let mut tx = pool.begin().await?;
-        let mut groups: HashMap<Group, Vec<i64>> = HashMap::new();
+        let mut builders: HashMap<Group, RowBuilder> = HashMap::new();
         let filter = request.filter.trim().to_lowercase();
-        {
-            let mut rows = sqlx::query(
-                "SELECT e.id, e.from_address, e.from_name, e.subject, e.in_reply_to
-                 FROM emails e JOIN folders f ON f.id = e.folder_id
-                 LEFT JOIN snoozes s ON s.account_id = f.account_id AND s.message_id = e.message_id
-                 WHERE f.account_id = ? AND f.name = 'INBOX' COLLATE NOCASE
-                   AND (s.id IS NULL OR s.returned_at IS NOT NULL)
-                 ORDER BY COALESCE(s.returned_at,e.date,e.internal_date) DESC, e.uid DESC",
-            )
-            .bind(&request.account_id)
-            .fetch(&mut *tx);
-            while let Some(row) = rows.try_next().await? {
-                let field = |name: &str| row.get::<Option<&str>, _>(name).unwrap_or_default();
-                let sender = field("from_address").trim().to_lowercase();
-                let subject = field("subject");
-                if !filter.is_empty()
-                    && !sender.contains(&filter)
-                    && !subject.to_lowercase().contains(&filter)
-                    && !field("from_name").to_lowercase().contains(&filter)
-                {
-                    continue;
-                }
-                let rule = if sender.is_empty() || request.rules.is_empty() {
-                    None
-                } else {
-                    request
-                        .rules
-                        .get(&sender_key(&request.account_id, &sender))
-                        .copied()
-                };
-                let group = rule.unwrap_or_else(|| {
-                    classify(&sender, subject, !field("in_reply_to").trim().is_empty())
-                });
-                groups.entry(group).or_default().push(row.get("id"));
-            }
-        }
+        Self::scan_inbox(&mut tx, &request.account_id, &filter, |mail| {
+            let prefs = store.prefs(&mail.sender);
+            let priority = prefs.is_some_and(|prefs| prefs.priority);
+            // Priority and "with People" move the mail without changing what it is.
+            let section = if priority || prefs.is_some_and(|prefs| prefs.with_people) {
+                Group::People
+            } else {
+                prefs
+                    .and_then(|prefs| prefs.category)
+                    .unwrap_or_else(|| mail.automatic())
+            };
+            builders.entry(section).or_default().add(
+                mail,
+                store.group_key(&mail.sender),
+                priority && mail.unread,
+            );
+        })
+        .await?;
         let mut sections = Vec::new();
         for group in [Group::People, Group::Notifications, Group::Newsletters] {
-            let ids = groups.remove(&group).unwrap_or_default();
-            let count = ids.len();
-            let page_count = count.div_ceil(PAGE_SIZE).max(1);
-            let page = request
-                .pages
-                .get(&group)
-                .copied()
-                .unwrap_or(1)
-                .clamp(1, page_count);
-            let start = (page - 1) * PAGE_SIZE;
-            let mut emails = Vec::new();
-            if count > 0 {
-                let ids = &ids[start..count.min(start + PAGE_SIZE)];
-                let rows = sqlx::query(
-                    "SELECT e.* FROM json_each(?) j JOIN emails e ON e.id = j.value ORDER BY j.key",
-                )
-                .bind(serde_json::to_string(ids)?)
-                .fetch_all(&mut *tx)
-                .await?;
-                for row in rows {
-                    let email = Self::decode_list_email(row);
-                    let sender_key = email
-                        .from_address
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(|s| sender_key(&request.account_id, &s.to_lowercase()));
-                    emails.push(FocusEmail { email, sender_key });
-                }
-            }
+            let builder = builders.remove(&group).unwrap_or_default();
+            let count = builder.mails;
+            // Unread mail from priority senders leads People.
+            let rows = builder.finish(group == Group::People);
+            let page = request.pages.get(&group).copied().unwrap_or(1);
             sections.push(Section {
                 group,
                 count,
-                page,
-                page_count,
-                emails,
+                rows: Self::page_of_rows(&mut tx, &rows, page, PAGE_SIZE).await?,
             });
         }
         tx.commit().await?;
@@ -208,6 +160,7 @@ impl CacheService {
 
 #[cfg(test)]
 mod tests {
+    use super::super::sender_prefs::SenderPrefChanges;
     use super::*;
 
     #[test]
@@ -282,19 +235,98 @@ mod tests {
         };
         let groups = cache.focus_inbox(&req).await.unwrap();
         let counts = |s: &[Section]| s.iter().map(|g| g.count).collect::<Vec<_>>();
+        let uids = |section: &Section| {
+            let emails = section.rows.emails.iter();
+            emails.map(|listed| listed.email.uid).collect::<Vec<_>>()
+        };
         assert_eq!(counts(&groups), [1, 1, 25]);
-        assert_eq!(groups[0].emails[0].email.uid, 1);
-        assert_eq!(groups[2].emails[0].email.uid, 27);
-        assert_eq!(groups[2].emails.len(), PAGE_SIZE);
+        assert_eq!(uids(&groups[0]), [1]);
+        assert_eq!(uids(&groups[2]), [27, 26, 25, 24, 23]);
         req.pages.insert(Group::Newsletters, 999);
         let page = cache.focus_inbox(&req).await.unwrap();
-        assert_eq!(page[2].page, 5);
-        assert_eq!(page[2].emails[4].email.uid, 3);
-        let key = groups[2].emails[0].sender_key.clone().unwrap();
-        assert_ne!(key, sender_key("b", "news@example.test"));
-        req.rules.insert(key, Group::People);
+        assert_eq!(page[2].rows.page, 5);
+        assert_eq!(uids(&page[2])[4], 3);
+        req.pages.clear();
+
+        // The owner's category for a sender wins, in that account only.
+        let set = |account: &str, senders: serde_json::Value| {
+            serde_json::from_value::<SenderPrefChanges>(
+                serde_json::json!({ "account_id": account, "senders": senders }),
+            )
+            .unwrap()
+        };
+        let news =
+            |prefs: serde_json::Value| set("a", serde_json::json!({ "news@example.test": prefs }));
+        cache
+            .change_sender_prefs(&news(serde_json::json!({ "category": "people" })))
+            .await
+            .unwrap();
         assert_eq!(counts(&cache.focus_inbox(&req).await.unwrap()), [26, 1, 0]);
-        req.rules.clear();
+        let other = FocusRequest {
+            account_id: "b".into(),
+            ..Default::default()
+        };
+        assert_eq!(counts(&cache.focus_inbox(&other).await.unwrap()), [0, 0, 1]);
+
+        // A grouped sender is one row before paging: its newest mails, then the next row.
+        cache
+            .change_sender_prefs(&news(serde_json::json!({ "grouped": true })))
+            .await
+            .unwrap();
+        let grouped = cache.focus_inbox(&req).await.unwrap();
+        assert_eq!(counts(&grouped), [1, 1, 25]);
+        assert_eq!(grouped[2].rows.page_count, 1);
+        assert_eq!(uids(&grouped[2]), [27, 26, 25, 24, 23]);
+        assert_eq!(
+            serde_json::to_value(&grouped[2].rows.groups).unwrap(),
+            serde_json::json!([{ "key": "sender:news@example.test", "by": "sender",
+                "label": "news@example.test", "count": 25, "unread": 25 }])
+        );
+        let listed = serde_json::to_value(&grouped[2].rows.emails[0]).unwrap();
+        assert_eq!(listed["group_key"], "sender:news@example.test");
+        assert_eq!(listed["automatic"], "newsletters");
+
+        // "With People" lists a sender there; unread priority mail leads People.
+        cache
+            .change_sender_prefs(&set(
+                "a",
+                serde_json::json!({
+                    "news@example.test": { "grouped": true, "with_people": true },
+                    "notify@example.test": { "priority": true },
+                }),
+            ))
+            .await
+            .unwrap();
+        let people = cache.focus_inbox(&req).await.unwrap();
+        assert_eq!(counts(&people), [27, 0, 0]);
+        assert_eq!(uids(&people[0]), [2, 27, 26, 25, 24, 23, 1]);
+        let mark_bank_mail = |flags: &'static str| {
+            sqlx::query("UPDATE emails SET flags = ? WHERE uid = 2")
+                .bind(flags)
+                .execute(cache.db_pool.as_ref().unwrap())
+        };
+        mark_bank_mail("[\"Seen\"]").await.unwrap();
+        let read = cache.focus_inbox(&req).await.unwrap();
+        assert_eq!(uids(&read[0]), [27, 26, 25, 24, 23, 2, 1]);
+        mark_bank_mail("[]").await.unwrap();
+
+        // Classic keeps its order and gets the same rows.
+        let rows = cache.classic_inbox("a", 1, 2).await.unwrap();
+        let rows = serde_json::to_value(&rows).unwrap();
+        assert_eq!(rows["count"], 27);
+        assert_eq!(rows["page_count"], 2);
+        assert_eq!(rows["emails"].as_array().unwrap().len(), 6);
+        assert_eq!(rows["emails"][5]["uid"], 2);
+        assert_eq!(rows["groups"][0]["count"], 25);
+        assert_eq!(rows["groups"][0]["unread"], 25);
+
+        cache
+            .change_sender_prefs(&set(
+                "a",
+                serde_json::json!({ "news@example.test": null, "notify@example.test": null }),
+            ))
+            .await
+            .unwrap();
         req.filter = "JO@".into();
         assert_eq!(counts(&cache.focus_inbox(&req).await.unwrap()), [1, 0, 0]);
         let classic = cache

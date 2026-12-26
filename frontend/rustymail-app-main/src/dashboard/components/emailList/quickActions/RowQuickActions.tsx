@@ -4,13 +4,13 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // The strip of one-press actions on a mail row: Reply, Task, Snooze, Move, Delete and a More
-// menu that lists every action with its key, and in Focus where the sender is grouped. Pointing at a button writes its name and
-// key beside the strip, inside the row, so nothing pops up over other mail.
+// menu that lists every action with its key and, in the Inbox, opens the sender's settings.
+// Pointing at a button writes its name and key beside the strip, inside the row, so nothing
+// pops up over other mail.
 
 import React, { useRef, useState } from 'react';
-import { Clock, Ellipsis, FolderOpen, Forward, Hourglass, ListChecks, Reply, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { Clock, Ellipsis, FolderOpen, Forward, Hourglass, ListChecks, Reply, SlidersHorizontal, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { SenderGroupMenu, type SenderGroupChoice } from '../InboxViews';
 import type { Email } from '../types';
 import { keyCapFor, rowActionGroupsFor, stripActionsFor, type RowAction, type RowActionSpec, type RowSnoozeState } from './rowActions';
 import { STRIP_ANCHOR_CLASS_NAME, STRIP_BUTTON_CLASS_NAME, STRIP_DELETE_BUTTON_CLASS_NAME, STRIP_REVEAL_CLASS_NAME, STRIP_ROOMY_ONLY_CLASS_NAME, stripSurface } from './stripLook';
@@ -28,6 +28,14 @@ const ICONS: Record<RowAction, LucideIcon> = {
 };
 
 const MORE_LABEL = 'More actions';
+const SENDER_SETTINGS_LABEL = 'Sender settings';
+
+/** What the strip gives the sender's menu: whether it is open, and the place in the row it hangs from. */
+export interface RowSenderMenuHost {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchor: React.ReactElement;
+}
 
 export type PointedBy = 'pointer' | 'keyboard';
 
@@ -41,8 +49,8 @@ export interface RowQuickActionsHandlers {
 interface RowQuickActionsProps extends RowQuickActionsHandlers {
   email: Email;
   isSelected: boolean;
-  /** In the Focus view: where this sender's mail is listed, offered in the More menu. */
-  senderGroup?: SenderGroupChoice;
+  /** In the Inbox: draws the sender's settings menu, which the More menu opens. */
+  senderMenu?: (host: RowSenderMenuHost) => React.ReactNode;
   /** Where mail can be snoozed: whether this one is put away. */
   snooze?: RowSnoozeState;
 }
@@ -51,7 +59,18 @@ const KeyCap: React.FC<{ children: string }> = ({ children }) => (
   <kbd className="min-w-4 rounded border border-border bg-background/60 px-1 text-center font-sans text-[11px] leading-4 text-muted-foreground">{children}</kbd>
 );
 
-export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelected, senderGroup, snooze, onAction, onPointed }) => {
+export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelected, senderMenu, snooze, onAction, onPointed }) => {
+  // The sender's menu opens once the More menu that asked for it has closed, so the two
+  // never fight over the keyboard.
+  const [isSenderMenuOpen, setSenderMenuOpen] = useState(false);
+  const senderMenuAsked = useRef(false);
+  const openSenderMenuIfAsked = (event: Event) => {
+    if (!senderMenuAsked.current) return;
+    senderMenuAsked.current = false;
+    // The keyboard goes to the sender's menu, not back to the More button.
+    event.preventDefault();
+    setSenderMenuOpen(true);
+  };
   // The button the pointer or the keyboard is on: its name and key show beside the strip.
   const [hinted, setHinted] = useState<{ label: string; keyCap?: string } | null>(null);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -102,7 +121,7 @@ export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelec
                 <Ellipsis aria-hidden className="h-4 w-4" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuContent align="end" className="w-60" onCloseAutoFocus={openSenderMenuIfAsked}>
               {rowActionGroupsFor(snooze).map((group, index) => (
                 <React.Fragment key={group[0].action}>
                   {index > 0 && <DropdownMenuSeparator />}
@@ -118,14 +137,20 @@ export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelec
                   })}
                 </React.Fragment>
               ))}
-              {senderGroup && (
+              {senderMenu && (
                 <>
                   <DropdownMenuSeparator />
-                  <SenderGroupMenu {...senderGroup} />
+                  <DropdownMenuItem onSelect={() => { senderMenuAsked.current = true; }}>
+                    <SlidersHorizontal aria-hidden className="mr-2 h-4 w-4 text-muted-foreground" />
+                    {SENDER_SETTINGS_LABEL}
+                  </DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          {/* The sender's menu hangs from the end of the strip, which stays while it is open. */}
+          {senderMenu?.({ open: isSenderMenuOpen, onOpenChange: setSenderMenuOpen,
+            anchor: <span aria-hidden className="pointer-events-none absolute bottom-0 right-1 h-0 w-0" /> })}
         </span>
       </span>
     </span>

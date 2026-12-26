@@ -22,7 +22,7 @@ import type {
 import { FolderSelect } from './emailList/FolderSelect';
 import { EmailSearchBar } from './emailList/EmailSearchBar';
 import { InboxSwitch } from './emailList/InboxViews';
-import { readRules, readView, rulesKey, updateRule, viewKey, type Group, type InboxView, type Pages } from './emailList/inbox';
+import { isInbox, readView, viewKey, type InboxView, type Pages } from './emailList/inbox';
 import { EmailRows } from './emailList/EmailRows';
 import { EmailPagination } from './emailList/EmailPagination';
 import { EmailPreviewModal } from './emailList/EmailPreviewModal';
@@ -33,6 +33,7 @@ import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
 import { DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { useInboxSenders } from './senders/useInboxSenders';
 import { useRowQuickActions } from './emailList/quickActions/useRowQuickActions';
 import { WaitingDialog } from './emailList/quickActions/WaitingDialog';
 import { isSnoozedView, mailFolder } from './snooze/snoozeState';
@@ -81,8 +82,9 @@ const EmailList: React.FC<EmailListProps> = ({
   const pageSize = 20;
   const [view, setView] = useState(() => readView(localStorage.getItem(viewKey)));
   const [pages, setPages] = useState<Pages>({});
-  const [rules, setRules] = useState(() => readRules(localStorage.getItem(rulesKey)));
-  const inbox = currentFolder.toUpperCase() === 'INBOX';
+  const inbox = isInbox(currentFolder);
+  // The address a new mail from the sender menu goes to.
+  const [composeTo, setComposeTo] = useState<string>();
   const focused = inbox && view === 'focus';
   const [filter, setFilter] = useState('');
   // Mail on its way to the trash folder: off the list before the server has answered.
@@ -113,13 +115,10 @@ const EmailList: React.FC<EmailListProps> = ({
     localStorage.setItem(viewKey, next);
   }
 
-  function setRule(key: string, group?: Group) {
-    const updated = updateRule(rules, key, group);
-    setRules(updated);
-    setPages({});
-    localStorage.setItem(rulesKey, JSON.stringify(updated));
-    toast({ title: group ? 'Sender grouped in ' + group[0].toUpperCase() + group.slice(1) : 'Automatic grouping restored',
-      description: 'Only the Focus view changed. Your messages stayed in the inbox.' });
+  function openCompose(to?: string) {
+    setComposeTo(to);
+    setDialogEnabled(true);
+    setComposeDialogOpen(true);
   }
 
   // Reset to page 1 and clear search when folder or account changes. This
@@ -160,8 +159,10 @@ const EmailList: React.FC<EmailListProps> = ({
 
   const { data, isLoading, error, refetch, isFetching, foldersData, foldersLoading, foldersError, refetchFolders } = useEmailListQueries({
     currentAccount, currentFolder, currentPage, pageSize,
-    focus: focused ? { pages, rules, filter: searchQuery.trim() ? filter : '' } : undefined,
+    focus: focused ? { pages, filter: searchQuery.trim() ? filter : '' } : undefined,
   });
+  // Grouping a sender can leave fewer pages of rows than the page that was open.
+  if (!focused && data?.page && data.page < currentPage) setCurrentPage(data.page);
 
   // Expose refetch function to parent
   useEffect(() => {
@@ -217,7 +218,7 @@ const EmailList: React.FC<EmailListProps> = ({
   const { folderMovePopup, setFolderMovePopup } = useFolderMovePopup();
   const { handleReauthorize, handleSync, downloadAttachment, removeEmail, leaveList, handleMoveToFolder } = useEmailActions({
     currentAccount, currentFolder: mailFolder(currentFolder), toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
-    firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize,
+    firstRowIndex: shownSections || inbox ? null : (currentPage - 1) * pageSize,
     hideEmail, showEmail, onEmailSelect, setFolderMovePopup });
   // The rows' quick actions and their keys. The list stays mounted behind the other
   // screens, where the keys are not its own.
@@ -229,7 +230,7 @@ const EmailList: React.FC<EmailListProps> = ({
     removeEmail: email => void removeEmail(email) });
   const snooze = useListSnooze({ currentAccount, currentFolder, setCurrentFolder, toast, listRef, visibleEmails, selectedUid, previewed: selectedEmail,
     pointedUid: rowActions.pointedUid,
-    firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize, leaveList, showEmail, onEmailSelect });
+    firstRowIndex: shownSections || inbox ? null : (currentPage - 1) * pageSize, leaveList, showEmail, onEmailSelect });
 
   const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder: mailFolder(currentFolder) });
 
@@ -260,7 +261,7 @@ const EmailList: React.FC<EmailListProps> = ({
 
   // When searching, pagination is based on filtered results
   const displayedCount = searchQuery.trim() ? filteredEmails.length : (data?.count || 0);
-  const totalPages = Math.ceil(displayedCount / pageSize);
+  const totalPages = !searchQuery.trim() && data?.page_count ? data.page_count : Math.ceil(displayedCount / pageSize);
 
   const getFolderDetail = (folderName: string): CachedFolderDetail | undefined => {
     return foldersData?.folder_details?.find(d => d.name === folderName);
@@ -291,6 +292,7 @@ const EmailList: React.FC<EmailListProps> = ({
     }
   }, [selectedEmail]);
 
+  const senders = useInboxSenders(currentAccount?.id, listRef, openCompose);
   // The reader asks for a delete when its suggestion to delete is accepted. The handler
   // is kept in a ref so the one listener always acts on what is on screen now.
   const onDeleteAsked = useRef<(uid: number) => void>(() => {});
@@ -378,10 +380,7 @@ const EmailList: React.FC<EmailListProps> = ({
             <Search className="h-4 w-4" />
           </Button>
           <Button
-            onClick={() => {
-              setDialogEnabled(true);
-              setComposeDialogOpen(true);
-            }}
+            onClick={() => openCompose()}
             size="sm"
             variant="default"
             className="h-8 px-2"
@@ -400,7 +399,7 @@ const EmailList: React.FC<EmailListProps> = ({
         </div>
       </CardHeader>
 
-      {inbox && <InboxSwitch view={view} choose={chooseView} extra={snooze.chip} />}
+      {inbox && <InboxSwitch view={view} choose={chooseView} adjusted={senders.adjusted} extra={snooze.chip} />}
       {snooze.bar}
       {/* Search Input */}
       {searchVisible && (
@@ -425,9 +424,10 @@ const EmailList: React.FC<EmailListProps> = ({
               </p>
             )}
             <EmailRows key={listKey + view + currentPage}
-              focus={shownSections ? { sections: shownSections, rules, filtering: !!searchQuery.trim(), setRule,
+              focus={shownSections ? { sections: shownSections, filtering: !!searchQuery.trim(),
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} quickActions={rowActions.quickActions} snooze={snooze.rows} />
+              senders={inbox ? senders.rows : undefined}
+              filteredEmails={shownEmails} groups={searchQuery.trim() ? undefined : data?.groups} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} quickActions={rowActions.quickActions} snooze={snooze.rows} />
 
             {/* Pagination */}
             {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
@@ -459,6 +459,7 @@ const EmailList: React.FC<EmailListProps> = ({
           originalEmail={rowActions.compose?.email}
           emailContext={rowActions.compose ? { uid: rowActions.compose.email.uid, folder: mailFolder(currentFolder) } : undefined}
           forwardTo={rowActions.compose?.forwardTo}
+          composeTo={rowActions.compose ? undefined : composeTo}
           onSuccess={() => {
           rowActions.compose?.afterSend?.();
           // Immediate refetch (email is queued but not in IMAP yet)

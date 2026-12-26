@@ -161,6 +161,16 @@ async fn a_person_summary_counts_mail_from_and_to_them_and_names_their_folders()
         .collect();
     assert_eq!(folders, vec![(JOB_FOLDER, 2), ("INBOX", 1), ("Sent", 1)]);
 
+    let her_firm = service
+        .person_summary("@hollis.example", Some(OWNER))
+        .await
+        .unwrap();
+    assert_eq!(
+        (her_firm.mails_from, her_firm.name.as_deref()),
+        (3, None),
+        "\"@domain\" is everyone at the domain, so it carries no one sender's name"
+    );
+
     let nobody = service
         .person_summary("nobody@nowhere.example", None)
         .await
