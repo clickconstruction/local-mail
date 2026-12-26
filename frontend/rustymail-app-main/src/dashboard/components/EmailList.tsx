@@ -32,7 +32,9 @@ import { useDeepLinkSelect } from './emailList/useDeepLinkSelect';
 import { useFolderMovePopup } from './emailList/useFolderMovePopup';
 import { useEmailActions } from './emailList/useEmailActions';
 import { useSelectedEmailAttachments } from './emailList/useSelectedEmailAttachments';
-import { isDeleteKey, DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { DELETE_OPEN_MAIL_EVENT } from './emailList/removal';
+import { useRowQuickActions } from './emailList/quickActions/useRowQuickActions';
+import { WaitingDialog } from './emailList/quickActions/WaitingDialog';
 
 export type { EmailContext } from './emailList/types';
 
@@ -72,8 +74,6 @@ const EmailList: React.FC<EmailListProps> = ({
   // clicked, and only that button opens it (it cannot open itself).
   const [dialogEnabled, setDialogEnabled] = useState(false);
 
-  const [composeMode, setComposeMode] = useState<'compose' | 'reply' | 'forward'>('compose');
-  const [composeOriginalEmail, setComposeOriginalEmail] = useState<Email | null>(null);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const pageSize = 20;
@@ -212,11 +212,19 @@ const EmailList: React.FC<EmailListProps> = ({
     () => shownSections ? shownSections.flatMap(section => section.emails) : shownEmails,
     [shownSections, shownEmails]);
 
-  const { folderMovePopup, setFolderMovePopup, handleMoveClick } = useFolderMovePopup();
-  const { handleReauthorize, handleSync, downloadAttachment, handleDeleteEmail, removeEmail, handleMoveToFolder } = useEmailActions({
+  const { folderMovePopup, setFolderMovePopup } = useFolderMovePopup();
+  const { handleReauthorize, handleSync, downloadAttachment, removeEmail, handleMoveToFolder } = useEmailActions({
     currentAccount, currentFolder, toast, refetch, selectedEmail, setSelectedEmail, selectedUid, visibleEmails,
     firstRowIndex: shownSections ? null : (currentPage - 1) * pageSize,
     hideEmail, showEmail, onEmailSelect, setFolderMovePopup });
+  // The rows' quick actions and their keys. The list stays mounted behind the other
+  // screens, where the keys are not its own.
+  const rowActions = useRowQuickActions({
+    accountId: currentAccount?.id, currentFolder, visibleEmails, selectedUid, previewEmail: selectedEmail,
+    isListShowing: () => !!listRef.current?.offsetParent,
+    isFolderListOpen: folderMovePopup !== null, openFolderList: setFolderMovePopup,
+    openComposeWindow: () => { setDialogEnabled(true); setComposeDialogOpen(true); },
+    removeEmail: email => void removeEmail(email) });
 
   const { attachments, currentMessageId, loadingAttachments } = useSelectedEmailAttachments({ selectedEmail, currentAccount, currentFolder });
 
@@ -278,25 +286,10 @@ const EmailList: React.FC<EmailListProps> = ({
     }
   }, [selectedEmail]);
 
-  // The delete key moves the open mail to the trash folder: the one in the preview, or
-  // else the one in the reading pane. The handler is kept in a ref so the one listener
-  // always acts on what is on screen now.
-  const onDeleteKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  // The reader asks for a delete when its suggestion to delete is accepted. The handler
+  // is kept in a ref so the one listener always acts on what is on screen now.
   const onDeleteAsked = useRef<(uid: number) => void>(() => {});
   useEffect(() => {
-    onDeleteKey.current = (event) => {
-      if (event.defaultPrevented || !isDeleteKey(event, event.target as HTMLElement | null)) return;
-      // The list stays mounted behind the other screens, where the key is not its own.
-      if (!listRef.current?.offsetParent) return;
-      // A compose window or a confirmation owns its keys; the preview is this list's own dialog.
-      const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
-      if (dialogs > (selectedEmail ? 1 : 0)) return;
-      const open = selectedEmail ?? visibleEmails.find(email => email.uid === selectedUid);
-      if (!open) return;
-      event.preventDefault();
-      void removeEmail(open);
-    };
-    // The reader asks for the same thing when its suggestion to delete is accepted.
     onDeleteAsked.current = (uid) => {
       if (!listRef.current?.offsetParent) return;
       const open = visibleEmails.find(email => email.uid === uid);
@@ -305,17 +298,12 @@ const EmailList: React.FC<EmailListProps> = ({
     };
   });
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => onDeleteKey.current(event);
     const asked = (event: Event) => {
       const uid = (event as CustomEvent<{ uid?: number }>).detail?.uid;
       if (typeof uid === 'number') onDeleteAsked.current(uid);
     };
-    window.addEventListener('keydown', listener);
     window.addEventListener(DELETE_OPEN_MAIL_EVENT, asked);
-    return () => {
-      window.removeEventListener('keydown', listener);
-      window.removeEventListener(DELETE_OPEN_MAIL_EVENT, asked);
-    };
+    return () => window.removeEventListener(DELETE_OPEN_MAIL_EVENT, asked);
   }, []);
 
   if (!currentAccount) {
@@ -433,7 +421,7 @@ const EmailList: React.FC<EmailListProps> = ({
             <EmailRows key={listKey + view + currentPage}
               focus={shownSections ? { sections: shownSections, rules, filtering: !!searchQuery.trim(), setRule,
                 go: (group, page) => setPages(previous => ({ ...previous, [group]: page })) } : undefined}
-              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} handleMoveClick={handleMoveClick} handleDeleteEmail={handleDeleteEmail} />
+              filteredEmails={shownEmails} currentPage={currentPage} pageSize={pageSize} selectedUid={selectedUid} onEmailSelect={onEmailSelect} setSelectedEmail={setSelectedEmail} currentFolder={currentFolder} quickActions={rowActions.quickActions} />
 
             {/* Pagination */}
             {!focused && totalPages > 1 && <EmailPagination currentPage={currentPage} setCurrentPage={setCurrentPage} totalPages={totalPages} />}
@@ -457,17 +445,16 @@ const EmailList: React.FC<EmailListProps> = ({
               return;
             }
             setComposeDialogOpen(false);
-
-            if (!open) {
-              // Reset to compose mode when dialog closes
-              setComposeMode('compose');
-              setComposeOriginalEmail(null);
-            }
+            // The next window is a new mail again, not the reply or forward a row asked for.
+            rowActions.closeCompose();
           }}
           accountEmail={currentAccount?.email_address}
-          mode={composeMode}
-          originalEmail={composeOriginalEmail || undefined}
+          mode={rowActions.compose?.mode ?? 'compose'}
+          originalEmail={rowActions.compose?.email}
+          emailContext={rowActions.compose ? { uid: rowActions.compose.email.uid, folder: currentFolder } : undefined}
+          forwardTo={rowActions.compose?.forwardTo}
           onSuccess={() => {
+          rowActions.compose?.afterSend?.();
           // Immediate refetch (email is queued but not in IMAP yet)
           refetch();
           // Delayed refetches to catch the email appearing in Outbox then moving to Sent
@@ -477,6 +464,9 @@ const EmailList: React.FC<EmailListProps> = ({
       />
       )}
     </Card>
+
+    <WaitingDialog email={rowActions.waitingFor} folders={(foldersData?.folders ?? []).filter(folder => folder !== currentFolder)}
+      isBusy={rowActions.isBusy} onConfirm={details => void rowActions.confirmWaiting(details)} onClose={rowActions.closeWaiting} />
 
     {/* Folder Move Popup */}
     {folderMovePopup && foldersData && (

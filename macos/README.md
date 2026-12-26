@@ -209,9 +209,9 @@ and cached mail. Both choices persist across launches. Cancel leaves things as t
 With an account connected, Local Mail opens **Mail** even when downloads are
 paused. **Classic** lists the cached Inbox newest first. **Focus** uses local
 sender, reply and subject rules to show People first, then Notifications and
-Newsletters. Each section has its own pages. Choose the **…** menu on a message
-to group all mail from that sender for this account, or choose **Automatic** to
-undo the override. The dashboard remembers the view and account-specific sender
+Newsletters. Each section has its own pages. In the **…** menu on a message, choose
+**Group this sender in Focus** to group all mail from that sender for this account, or
+choose **Automatic** to undo the override. The dashboard remembers the view and account-specific sender
 preferences (hashed keys) locally. Grouping does not move or mark messages.
 **Process** still offers one-at-a-time and batch decisions.
 
@@ -262,10 +262,36 @@ In Mail and Process, use **Pop out** to keep a read-only copy of a message open 
 
 Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the subject, sender, recipients, date and message text. It omits images, attachments and app controls. You can save a PDF or cancel in the dialog.
 
+### Quick actions on a message
+
+Point at a message in the list and a strip of buttons appears over the end of its
+subject and preview: **Reply**, **Add to Tasks**, **Move to folder**, **Delete** and a
+**…** menu. The sender and date stay where they are. Pointing at a button writes its name
+and key beside the strip. The **…** menu lists every action with its key. Tab reaches the
+strip from the keyboard. When the list is dragged narrow the strip keeps **Delete** and
+**…**.
+
+| Key | Action |
+| --- | --- |
+| **R** | Reply. Opens the compose window with the sender and subject filled in. |
+| **G** | Forward. |
+| **T** | Add to Tasks. The subject becomes the task and the message stays where it is. |
+| **D** | Waiting on someone. Asks who, as **Delegate** does in Process. |
+| **F** | Move to folder. Opens the folder list; Tab and Return choose from the keyboard. |
+| **Delete** | Move to the trash folder. |
+
+These are the same letters as in **Process**. A key acts on the open message. While the
+pointer or the keyboard is on another message's strip, it acts on that message, so the key
+shown beside a button is true for the row it is shown on. Add to Tasks, Waiting on
+someone, Move to folder and Delete each show a one-line notice with **Undo**. The keys do
+nothing while you are typing in a field, with Command, Control or Option held, or while
+a compose window, a dialog or a menu is open. In the preview that a double-click opens,
+only Delete acts.
+
 ### Deleting mail
 
 With a message open, press **Delete** (or fn-Delete) to move it to the account's trash
-folder. The next message in the list opens in its place. The trash button on a row does
+folder. The next message in the list opens in its place. **Delete** on a row's strip does
 the same. A one-line notice appears at once with an **Undo** button, and stays for eight
 seconds, or longer while the pointer is on it. Undo puts the message back and opens it
 again. Nothing is deleted permanently this way. A message already in the trash folder asks
