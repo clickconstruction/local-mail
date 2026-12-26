@@ -10,14 +10,15 @@ import React, { useState } from 'react';
 import { ChevronRight, Zap } from 'lucide-react';
 import { listDate } from '../emailList/format';
 import { emailRowClassName, ROW_BUTTONS_CLASS_NAME } from '../emailList/rowSelection';
+import type { RowSenderMenuHost } from '../emailList/quickActions/RowQuickActions';
 import type { Email } from '../emailList/types';
 import { GROUP_PREVIEW_SUBJECTS } from './senderConfig';
 import { isUnread, type SenderGroup } from './groupRows';
 
 /** What the mail list needs to show grouped senders and open the sender menu from a row. */
 export interface SenderRowsFeature {
-  /** The row's button that opens the sender menu. */
-  menu: (email: Email) => React.ReactNode;
+  /** The sender menu for a mail's sender: with its own button, or opened by the `host` that asks for it. */
+  menu: (email: Email, host?: RowSenderMenuHost) => React.ReactNode;
   isPriority: (email: Email) => boolean;
   /** Shows all of a group's mail. Absent where there is no Search screen. */
   openInSearch?: (group: SenderGroup) => void;

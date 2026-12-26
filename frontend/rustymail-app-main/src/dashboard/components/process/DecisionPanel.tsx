@@ -26,7 +26,8 @@ export interface DecisionDetails {
 
 interface DecisionPanelProps {
   mode: PanelMode;
-  item: QueueItem;
+  // What the panel reads of the mail, so a mail from outside the queue can be decided too.
+  item: Pick<QueueItem, 'subject' | 'from_name' | 'from_address' | 'folders'>;
   allFolders: string[];
   isBusy: boolean;
   onConfirm: (details: DecisionDetails) => void;

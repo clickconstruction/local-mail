@@ -3,11 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // What snooze adds to a row of the mail list: when the mail is due back or came
-// back, the dot of a mail just returned, and the row's own presses.
+// back, and the dot of a mail just returned. The row's own presses are on its strip
+// of quick actions (emailList/quickActions).
 
 import React from 'react';
-import { Clock, Undo2 } from 'lucide-react';
-import { ROW_BUTTON_FOCUS_CLASS_NAME } from '../emailList/rowSelection';
+import { Clock } from 'lucide-react';
 import type { Email } from '../emailList/types';
 import { snoozeOf, type RowSnooze } from './snoozeRows';
 import { isAsleep, isFreshlyBack, type Snooze } from './snoozeState';
@@ -56,25 +56,5 @@ export function WakeHeading({ children }: { children: React.ReactNode }) {
     <div role="heading" aria-level={3} className="border-b bg-muted/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
       {children}
     </div>
-  );
-}
-
-/** The row's own snooze presses, beside Move and Delete. */
-export function SnoozeRowButtons({ snooze, email }: { snooze: RowSnooze; email: Email }) {
-  const asleep = isAsleep(snoozeOf(snooze, email));
-  return (
-    <>
-      <button onClick={(event) => snooze.pick(email, event)} title={asleep ? 'Change snooze (S)' : 'Snooze (S)'}
-        aria-label={asleep ? 'Change snooze' : 'Snooze'}
-        className={`rounded p-0.5 hover:bg-amber-500/10 ${ROW_BUTTON_FOCUS_CLASS_NAME}`}>
-        <Clock className={`h-4 w-4 ${SNOOZE_COLOUR}`} />
-      </button>
-      {asleep && (
-        <button onClick={(event) => snooze.wake(email, event)} title="Back to Inbox now" aria-label="Back to Inbox now"
-          className={`rounded p-0.5 hover:bg-primary/10 ${ROW_BUTTON_FOCUS_CLASS_NAME}`}>
-          <Undo2 className="h-4 w-4 text-primary" />
-        </button>
-      )}
-    </>
   );
 }

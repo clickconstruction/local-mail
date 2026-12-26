@@ -221,8 +221,9 @@ Newsletters. Each section has its own pages. The dashboard remembers the view.
 
 ### Sender settings
 
-Each sender can be shown your way in the Inbox. Point at a message and choose
-**…**, or open a message and press the sender's name (or **W**). The menu shows
+Each sender can be shown your way in the Inbox. Point at a message, open its **…**
+menu and choose **Sender settings**, or open a message and press the sender's name
+(or **W**). A grouped row has its own **…** button for the same menu. The menu shows
 how much mail you have exchanged with them, starts a **New mail** to them, opens
 **Their mail** in Search, and holds four settings:
 
@@ -290,10 +291,38 @@ In Mail and Process, use **Pop out** to keep a read-only copy of a message open 
 
 Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the subject, sender, recipients, date and message text. It omits images, attachments and app controls. You can save a PDF or cancel in the dialog.
 
+### Quick actions on a message
+
+Point at a message in the list and a strip of buttons appears over the end of its
+subject and preview: **Reply**, **Add to Tasks**, **Move to folder**, **Delete** and a
+**…** menu. In the Inbox and the Snoozed list there is also **Snooze**, before Move to
+folder. The sender and date stay where they are. Pointing at a button writes its name
+and key beside the strip. The **…** menu lists every action with its key. Tab reaches the
+strip from the keyboard. When the list is dragged narrow the strip keeps **Delete** and
+**…**.
+
+| Key | Action |
+| --- | --- |
+| **R** | Reply. Opens the compose window with the sender and subject filled in. |
+| **G** | Forward. |
+| **T** | Add to Tasks. The subject becomes the task and the message stays where it is. |
+| **D** | Waiting on someone. Asks who, as **Delegate** does in Process. |
+| **S** | Snooze, in the Inbox. Opens the list of times. In the Snoozed list it changes the time, and the **…** menu has **Back to Inbox now**. |
+| **F** | Move to folder. Opens the folder list; Tab and Return choose from the keyboard. |
+| **Delete** | Move to the trash folder. |
+
+The letters other than **S** are the same as in **Process**. A key acts on the open message. While the
+pointer or the keyboard is on another message's strip, it acts on that message, so the key
+shown beside a button is true for the row it is shown on. Add to Tasks, Waiting on
+someone, Move to folder and Delete each show a one-line notice with **Undo**. The keys do
+nothing while you are typing in a field, with Command, Control or Option held, or while
+a compose window, a dialog or a menu is open. In the preview that a double-click opens,
+only Delete and **S** act.
+
 ### Deleting mail
 
 With a message open, press **Delete** (or fn-Delete) to move it to the account's trash
-folder. The next message in the list opens in its place. The trash button on a row does
+folder. The next message in the list opens in its place. **Delete** on a row's strip does
 the same. A one-line notice appears at once with an **Undo** button, and stays for eight
 seconds, or longer while the pointer is on it. Undo puts the message back and opens it
 again. Nothing is deleted permanently this way. A message already in the trash folder asks

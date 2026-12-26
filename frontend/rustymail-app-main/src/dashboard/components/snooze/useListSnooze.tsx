@@ -2,13 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Snooze on the mail list: S opens the picker for the open mail, the choice takes
-// the mail out of the Inbox with an Undo, and Shift+S goes to the Snoozed list and back.
+// Snooze on the mail list: S opens the picker for the open mail (or the row whose strip
+// of quick actions is pointed at), the choice takes the mail out of the Inbox with an
+// Undo, and Shift+S goes to the Snoozed list and back.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNow } from '@/hooks/useNow';
 import type { useToast } from '../../../hooks/use-toast';
 import type { Account } from '../../../types';
+import { keyTargetUid } from '../emailList/quickActions/rowActions';
 import type { Email, EmailContext } from '../emailList/types';
 import SnoozePicker from './SnoozePicker';
 import { SnoozedBar, SnoozedChip } from './SnoozedEntries';
@@ -38,6 +40,8 @@ interface Args {
   selectedUid?: number;
   /** The mail in the list's own preview, which is a dialog the keys still work in. */
   previewed: Email | null;
+  /** UID of the row whose strip of quick actions is pointed at, which S then acts on. */
+  pointedUid: number | null;
   leaveList: (email: Email) => () => void;
   showEmail: (uid: number) => void;
   onEmailSelect?: (context: EmailContext | undefined) => void;
@@ -138,7 +142,8 @@ export function useListSnooze(args: Args) {
       // Without this the S would also be typed into the picker's field.
       event.preventDefault();
       if (key === 'view') return setCurrentFolder(viewing ? INBOX : SNOOZED_VIEW);
-      const open = previewed ?? visibleEmails.find((email) => email.uid === selectedUid);
+      const target = keyTargetUid(args.pointedUid, selectedUid, visibleEmails.map((email) => email.uid));
+      const open = previewed ?? visibleEmails.find((email) => email.uid === target);
       if (open) pick(open);
       else showShortNotice(toast, 'Open a mail to snooze it');
     };
@@ -161,12 +166,7 @@ export function useListSnooze(args: Args) {
     };
   }, []);
 
-  // A press on a row's own button must not also open the row's mail.
-  const rows: RowSnooze = {
-    states, grouped: viewing, now: new Date(now),
-    pick: (email, event) => { event.stopPropagation(); pick(email); },
-    wake: (email, event) => { event.stopPropagation(); void wakeNow(email); },
-  };
+  const rows: RowSnooze = { states, grouped: viewing, now: new Date(now) };
   const pickedState = picking ? stateOf(picking.email) : undefined;
   return {
     viewing,
