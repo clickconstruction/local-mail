@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import React, { useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Ellipsis, Layers, Newspaper, Users } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Layers, Newspaper, Users } from 'lucide-react';
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
 import { groups, type Group, type InboxView, type Section } from './inbox';
 
 const labels = { people: 'People', notifications: 'Notifications', newsletters: 'Newsletters' };
@@ -36,28 +36,29 @@ export function InboxSwitch({ view, choose, extra }: { view: InboxView; choose: 
   );
 }
 
-export function SenderMenu({ rule, setRule }: { rule?: Group; setRule: (group?: Group) => void }) {
+export interface SenderGroupChoice {
+  rule?: Group;
+  setRule: (group?: Group) => void;
+}
+
+/** The entry of a row's More menu that says where Focus lists this sender's mail. */
+export function SenderGroupMenu({ rule, setRule }: SenderGroupChoice) {
   return (
-    <span onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button className="flex rounded p-0.5 hover:bg-primary/10" title="Group this sender" aria-label="Group this sender">
-            <Ellipsis className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLabel>Group this sender in Focus</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {([...groups, undefined]).map(group => (
-            <DropdownMenuItem key={group ?? 'auto'} onSelect={() => setRule(group)}>
-              <Check className={'mr-2 h-4 w-4 ' + (group === rule ? '' : 'invisible')} />
-              {group ? labels[group] : 'Automatic'}
-            </DropdownMenuItem>
-          ))}
-          <p className="px-2 py-1 text-xs text-muted-foreground">This account only. No mail moves.</p>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </span>
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Layers aria-hidden className="mr-2 h-4 w-4 text-muted-foreground" />
+        Group this sender in Focus
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        {([...groups, undefined]).map(group => (
+          <DropdownMenuItem key={group ?? 'auto'} onSelect={() => setRule(group)}>
+            <Check className={'mr-2 h-4 w-4 ' + (group === rule ? '' : 'invisible')} />
+            {group ? labels[group] : 'Automatic'}
+          </DropdownMenuItem>
+        ))}
+        <p className="px-2 py-1 text-xs text-muted-foreground">This account only. No mail moves.</p>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 

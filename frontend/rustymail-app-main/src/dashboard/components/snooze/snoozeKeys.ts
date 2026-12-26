@@ -7,7 +7,7 @@
 import type { KeyPress, KeyTarget } from '../emailList/removal';
 
 const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
-const SNOOZE_KEY = 's';
+export const SNOOZE_KEY = 's';
 // The row that brings a snoozed mail back now answers to this number.
 export const WAKE_NOW_KEY = 0;
 

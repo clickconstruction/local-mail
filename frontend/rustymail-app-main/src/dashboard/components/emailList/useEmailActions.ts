@@ -4,8 +4,9 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 // The email list's server actions: reauthorize, sync, download, delete and move.
-// Deleting moves a mail to the account's trash folder, where it can be put back;
-// only a mail already there is deleted for good, and only after a confirmation.
+// Deleting moves a mail to the account's trash folder, and moving it to a folder chosen
+// for it; either can be undone. Only a mail already in the trash folder is deleted for
+// good, and only after a confirmation.
 
 import React, { useEffect, useRef } from 'react';
 import { API_BASE_URL } from '../../../config/api';
@@ -16,7 +17,8 @@ import type { Account } from '../../../types';
 import type { Decided } from '../process/processTypes';
 import { useDecide, useUndo } from '../process/useProcessQueue';
 import { isAlreadyInTrash, nextAfterRemoval } from './removal';
-import { showDeletedNotice, showPutBackNotice, showPuttingBackNotice } from './removalNotice';
+import { formatFolderName } from './format';
+import { showDeletedNotice, showMovedNotice, showPutBackNotice, showPuttingBackNotice } from './removalNotice';
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
 
 // How long a mail an Undo put back may take to show in the list and still be reopened.
@@ -266,24 +268,28 @@ export function useEmailActions({
   };
 
   /**
-   * Moves a mail to the trash folder, from its row's button or the delete key.
-   * The row leaves and the notice with its Undo shows at once; the server is asked
-   * meanwhile, and a refusal puts everything back.
+   * Moves a mail out of this folder: to the trash folder (its row's Delete or the delete
+   * key) or to a folder chosen for it. The row leaves and the notice with its Undo shows
+   * at once; the server is asked meanwhile, and a refusal puts everything back.
    */
-  const removeEmail = async (email: Email) => {
+  const sendAway = async (email: Email, to: { outcome: 'trash' } | { outcome: 'file'; to_folder: string }) => {
     if (!currentAccount) return;
+    const isDelete = to.outcome === 'trash';
     const back = leaveList(email);
     const moved = decide.mutateAsync({
       account_id: currentAccount.id,
       folder: currentFolder,
       uids: [email.uid],
-      outcome: 'trash',
+      ...to,
     });
     let undoing = false;
-    const notice = showDeletedNotice(toast, subjectOf(email), () => {
+    const onUndo = () => {
       undoing = true;
       void putBack(moved, email, back.reopen);
-    });
+    };
+    const notice = to.outcome === 'trash'
+      ? showDeletedNotice(toast, subjectOf(email), onUndo)
+      : showMovedNotice(toast, formatFolderName(to.to_folder), subjectOf(email), onUndo);
     try {
       await moved;
     } catch (error) {
@@ -291,35 +297,23 @@ export function useEmailActions({
       // The Undo was pressed first: the mail never moved, which is what was asked.
       if (undoing) return;
       notice.dismiss();
-      if (isAlreadyInTrash(error)) {
+      if (isDelete && isAlreadyInTrash(error)) {
         return void deleteForGood(email);
       }
       toast({
-        title: 'Delete Failed',
-        description: error instanceof Error ? error.message : 'The mail could not be moved to the trash folder',
+        title: isDelete ? 'Delete Failed' : 'Move Failed',
+        description: error instanceof Error ? error.message
+          : `The mail could not be moved to ${isDelete ? 'the trash folder' : 'that folder'}`,
         variant: 'destructive',
       });
     }
   };
 
-  const handleDeleteEmail = (email: Email, event: React.MouseEvent) => {
-    // Prevent the click from triggering email selection
-    event.stopPropagation();
-    void removeEmail(email);
-  };
+  const removeEmail = (email: Email) => sendAway(email, { outcome: 'trash' });
 
-  const handleMoveToFolder = async (email: Email, targetFolder: string) => {
+  // A folder chosen from a row's "Move to folder" list. The move can be undone like a delete.
+  const handleMoveToFolder = (email: Email, targetFolder: string) => {
     setFolderMovePopup(null); // Close popup immediately
-
-    if (!currentAccount) {
-      toast({
-        title: "Error",
-        description: "No account selected",
-        variant: "destructive",
-      });
-      return;
-    }
-
     if (targetFolder === currentFolder) {
       toast({
         title: "Notice",
@@ -327,53 +321,13 @@ export function useEmailActions({
       });
       return;
     }
-
-    try {
-      const response = await authFetch(`${API_BASE_URL}/dashboard/emails/move`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          account_id: currentAccount.id,
-          uid: email.uid,
-          from_folder: currentFolder,
-          to_folder: targetFolder
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        toast({
-          title: "Success",
-          description: `Email moved to ${targetFolder}`,
-        });
-        // Refetch to update the list
-        refetch();
-      } else {
-        const errorData = await response.json().catch(() => ({ error: 'Failed to parse error' }));
-        toast({
-          title: "Error",
-          description: errorData.error || "Failed to move email",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error('Error moving email:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "An unknown error occurred",
-        variant: "destructive",
-      });
-    }
+    void sendAway(email, { outcome: 'file', to_folder: targetFolder });
   };
 
   return {
     handleReauthorize,
     handleSync,
     downloadAttachment,
-    handleDeleteEmail,
     removeEmail,
     leaveList,
     handleMoveToFolder,

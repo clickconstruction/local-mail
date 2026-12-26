@@ -3,18 +3,20 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// The rows of the email list, with their move and delete buttons.
+// The rows of the email list, each with its strip of quick actions.
 
 import React from 'react';
-import { Paperclip, Trash2, FolderOpen } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 import { formatDate, listDate, truncateText } from './format';
-import { emailRowClassName, ROW_BUTTONS_CLASS_NAME, ROW_BUTTON_FOCUS_CLASS_NAME } from './rowSelection';
+import { emailRowClassName } from './rowSelection';
 import { NOT_IN_A_LIST, type Email, type EmailContext } from './types';
 import type { Group, Rules, Section } from './inbox';
-import { FocusGroup, SenderMenu } from './InboxViews';
-import { BackDot, SnoozeRowButtons, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
+import { FocusGroup } from './InboxViews';
+import { RowQuickActions, type RowQuickActionsHandlers } from './quickActions/RowQuickActions';
+import { STRIP_HOST_CLASS_NAME, rowWithStripClassName } from './quickActions/stripLook';
+import { BackDot, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
 import { snoozeOf, wakeHeading, type RowSnooze } from '../snooze/snoozeRows';
-import { canSnoozeIn, isFreshlyBack } from '../snooze/snoozeState';
+import { canSnoozeIn, isAsleep, isFreshlyBack } from '../snooze/snoozeState';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
 // whole text out of the page.
@@ -36,8 +38,8 @@ interface EmailRowsProps {
   onEmailSelect?: (context: EmailContext | undefined) => void;
   setSelectedEmail: (email: Email | null) => void;
   currentFolder: string;
-  handleMoveClick: (email: Email, event: React.MouseEvent) => void;
-  handleDeleteEmail: (email: Email, event: React.MouseEvent) => void;
+  /** What a press on a row's strip of quick actions does. */
+  quickActions: RowQuickActionsHandlers;
   /** Snooze on the rows, in a build that has it. */
   snooze?: RowSnooze;
 }
@@ -51,8 +53,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   onEmailSelect,
   setSelectedEmail,
   currentFolder,
-  handleMoveClick,
-  handleDeleteEmail,
+  quickActions,
   snooze,
 }) => {
   const renderRows = (emails: Email[]) => emails.map((email, arrayIndex) => {
@@ -71,7 +72,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
     {heading && <WakeHeading>{heading}</WakeHeading>}
     {/* One click shows the mail in the reading pane; a double click opens its preview. */}
     <div
-      className={emailRowClassName(isSelected)}
+      className={`${emailRowClassName(isSelected)} ${rowWithStripClassName(isSelected)}`}
       aria-current={isSelected ? 'true' : undefined}
       onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
       onDoubleClick={() => setSelectedEmail(email)}
@@ -90,40 +91,27 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         </span>
         {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
       </div>
-      {/* Line 2: the subject, with the row's buttons at its end while the mouse is over the row
-          or the keyboard is on one of them. relative keeps the clipped buttons inside their row. */}
-      <div className="relative flex items-center gap-1 h-5">
-        {email.has_attachments && (
-          <Paperclip className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-        )}
-        <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
-        <span className={ROW_BUTTONS_CLASS_NAME}>
-          {focus && email.sender_key && (
-            <SenderMenu rule={focus.rules[email.sender_key]} setRule={group => focus.setRule(email.sender_key!, group)} />
+      {/* Lines 2 and 3, with the strip of quick actions lying over their end while the mouse is
+          over the row or the keyboard is on the strip. */}
+      <div className={STRIP_HOST_CLASS_NAME}>
+        <div className="flex items-center gap-1 h-5">
+          {email.has_attachments && (
+            <Paperclip className="h-3 w-3 text-muted-foreground flex-shrink-0" />
           )}
-          {snooze && canSnoozeIn(currentFolder) && <SnoozeRowButtons snooze={snooze} email={email} />}
-          <button
-            onClick={(e) => handleMoveClick(email, e)}
-            className={`hover:bg-blue-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
-            title="Move to folder"
-          >
-            <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          </button>
-          <button
-            onClick={(e) => handleDeleteEmail(email, e)}
-            className={`hover:bg-red-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
-            title="Delete email"
-          >
-            <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-          </button>
-        </span>
-      </div>
-      {/* Line 3: one line of the mail's text, cut off with an ellipsis. */}
-      {email.body_text && (
-        <div className="truncate text-xs text-muted-foreground">
-          {truncateText(email.body_text, PREVIEW_MAX_CHARS)}
+          <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
         </div>
-      )}
+        {/* One line of the mail's text, cut off with an ellipsis. */}
+        {email.body_text && (
+          <div className="truncate text-xs text-muted-foreground">
+            {truncateText(email.body_text, PREVIEW_MAX_CHARS)}
+          </div>
+        )}
+        <RowQuickActions email={email} isSelected={isSelected} {...quickActions}
+          snooze={snooze && canSnoozeIn(currentFolder) ? { isAsleep: isAsleep(state) } : undefined}
+          senderGroup={focus && email.sender_key
+            ? { rule: focus.rules[email.sender_key], setRule: group => focus.setRule(email.sender_key!, group) }
+            : undefined} />
+      </div>
     </div>
     </React.Fragment>
     );

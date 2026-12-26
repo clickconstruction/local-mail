@@ -4,7 +4,6 @@
 
 // What the mail list's rows need to know about snooze, and the day headings of the Snoozed list.
 
-import type React from 'react';
 import type { Email } from '../emailList/types';
 import type { Snooze } from './snoozeState';
 import { wakeGroup } from './snoozeTimes';
@@ -15,8 +14,6 @@ export interface RowSnooze {
   /** The rows are the Snoozed list: grouped by day, soonest first. */
   grouped: boolean;
   now: Date;
-  pick: (email: Email, event: React.MouseEvent) => void;
-  wake: (email: Email, event: React.MouseEvent) => void;
 }
 
 export const snoozeOf = (snooze: RowSnooze | undefined, email: Email): Snooze | undefined =>

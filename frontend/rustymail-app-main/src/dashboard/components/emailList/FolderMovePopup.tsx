@@ -37,11 +37,14 @@ export const FolderMovePopup: React.FC<FolderMovePopupProps> = ({
       <div className="max-h-64 overflow-y-auto">
         {foldersData.folders
           .filter(folder => folder !== currentFolder)
-          .map(folder => (
+          .map((folder, index) => (
+            // The first folder takes the keyboard, so a list opened with a key can be answered with one.
+            // One folder to a line: the list is as wide as its longest name, not as all of them in a row.
             <button
               key={folder}
+              autoFocus={index === 0}
               onClick={() => handleMoveToFolder(folderMovePopup.email, folder)}
-              className="w-full px-3 py-2 text-sm text-left hover:bg-muted transition-colors"
+              className="block w-full px-3 py-2 text-sm text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none transition-colors"
             >
               {folder}
             </button>
