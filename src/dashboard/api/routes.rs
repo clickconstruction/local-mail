@@ -164,6 +164,16 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/process/remembered-folder",
             web::delete().to(handlers::forget_remembered_folder),
         )
+        // Snooze: Inbox mail put away until later
+        .route("/snoozes", web::get().to(handlers::get_snoozed))
+        .route("/snoozes", web::post().to(handlers::snooze_mail))
+        .route("/snoozes/{id}", web::patch().to(handlers::change_snooze))
+        .route("/snoozes/{id}", web::delete().to(handlers::cancel_snooze))
+        .route("/snoozes/{id}/wake", web::post().to(handlers::wake_snooze))
+        .route(
+            "/snoozes/{id}/seen",
+            web::post().to(handlers::mark_snooze_seen),
+        )
         // The other apps this one talks to
         // Account sync: the encrypted vault of mail accounts
         .route("/vault", web::get().to(handlers::get_vault))

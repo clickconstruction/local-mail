@@ -3,6 +3,8 @@ import RustyMailShell
 
 extension DownloadChange {
     var action: String { self == .resume ? "Resume Downloads" : "Pause Downloads" }
+    /// The bottom bar's button, where the status beside it says what is resumed or paused.
+    var shortAction: String { self == .resume ? "Resume" : "Pause" }
     var progress: String { self == .resume ? "Resuming downloads…" : "Pausing downloads…" }
     var status: String { self == .resume ? "Mail downloads paused" : "Mail downloads on" }
 
@@ -23,13 +25,26 @@ extension DownloadChange {
 struct DownloadControls: View {
     @EnvironmentObject private var model: AppModel
 
+    /// The bottom bar's form: the button alone, which explains itself in a card.
     var compact = false
+    /// False while the bar is showing its details, which would sit under the card.
+    var explains = true
+    /// How long ago mail was last checked, as the bar has read it.
+    var lastCheck: String?
 
     var body: some View {
-        DownloadRow(settings: model.settings, change: model.downloadChange, compact: compact) { change in
+        DownloadRow(settings: model.settings, change: model.downloadChange, compact: compact,
+                    hasAccounts: !compact || !model.accounts.isEmpty,
+                    briefing: compact && explains ? briefing : nil) { change in
             Task { await model.applyDownloadChange(change) }
         }
         .disabled(model.phase != .running || model.signingIn)
+    }
+
+    private var briefing: DownloadBriefing {
+        DownloadBriefing(DownloadChange(settings: model.settings), accounts: model.accounts,
+                         interval: model.settings.syncIntervalSeconds, lastCheck: lastCheck,
+                         scheduledTriage: model.settings.triageEveryHours > 0)
     }
 }
 
@@ -38,6 +53,10 @@ struct DownloadRow: View {
     let settings: ShellSettings
     let change: DownloadChange?
     var compact = false
+    /// Resume is the window's main action only once there is an account to check.
+    var hasAccounts = true
+    /// What the button's card says. Nil where the row explains itself in words.
+    var briefing: DownloadBriefing?
     let onConfirm: (DownloadChange) -> Void
     @State private var confirmation: DownloadChange?
 
@@ -61,11 +80,8 @@ struct DownloadRow: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if settings.downloadsPaused {
+                if settings.downloadsPaused && hasAccounts {
                     button.buttonStyle(.borderedProminent).tint(.accentColor)
-                } else if compact {
-                    button.labelStyle(.iconOnly).buttonStyle(.borderless)
-                        .help("Pause downloads for all accounts…")
                 } else {
                     button.buttonStyle(.bordered)
                 }
@@ -83,10 +99,14 @@ struct DownloadRow: View {
 
     private var button: some View {
         Button { confirmation = next } label: {
-            Label(compact && settings.downloadsPaused ? "Resume" : next.action + "…", systemImage: settings.downloadsPaused ? "play.fill" : "pause.fill")
+            Label(compact ? next.shortAction : next.action + "…", systemImage: settings.downloadsPaused ? "play.fill" : "pause.fill")
         }
         .fixedSize()
         .accessibilityLabel(next.action)
+        .accessibilityHint(briefing?.spoken ?? "")
+        .hoverCard(isEnabled: briefing != nil && confirmation == nil) {
+            if let briefing { DownloadBriefingCard(briefing: briefing) }
+        }
     }
 
     private var detail: String {

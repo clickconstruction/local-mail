@@ -3,23 +3,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// The "Move to folder" popup's position, opening it from a row, and closing it on an outside click or Escape.
+// The "Move to folder" popup's position, and closing it on an outside click or Escape.
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import type { Email } from './types';
 
 export function useFolderMovePopup() {
   const [folderMovePopup, setFolderMovePopup] = useState<{email: Email, x: number, y: number} | null>(null);
-
-  const handleMoveClick = (email: Email, event: React.MouseEvent) => {
-    event.stopPropagation();
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    setFolderMovePopup({
-      email,
-      x: rect.left,
-      y: rect.bottom + 4
-    });
-  };
 
   // Close folder popup when clicking outside
   useEffect(() => {
@@ -48,6 +38,5 @@ export function useFolderMovePopup() {
   return {
     folderMovePopup,
     setFolderMovePopup,
-    handleMoveClick,
   };
 }

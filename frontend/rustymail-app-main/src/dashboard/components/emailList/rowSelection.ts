@@ -20,11 +20,11 @@ export function emailRowClassName(isSelected: boolean): string {
   return `${ROW_BASE} ${isSelected ? ROW_SELECTED : ROW_UNSELECTED}`;
 }
 
-// The move and delete buttons leave the whole line to the subject until the mouse is
-// over the row or the keyboard is on one of them. They are clipped, never display:none,
-// so Tab still reaches them, and focus on either brings both back into the line.
-// They also stay while a menu one of them opened is showing: the menu hangs from its
-// button, and would jump across the list if the button were clipped away under it.
+// A grouped row has one button of its own, which opens its sender's settings. It leaves
+// the line to the subject until the mouse is over the row or the keyboard is on it. It is
+// clipped, never display:none, so Tab still reaches it. It also stays while its menu is
+// showing: the menu hangs from the button, and would jump across the list if the button
+// were clipped away under it.
 export const ROW_BUTTONS_CLASS_NAME =
   'flex items-center gap-1 flex-shrink-0 sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only group-has-[[data-state=open]]:not-sr-only';
 

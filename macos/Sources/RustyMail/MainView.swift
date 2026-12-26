@@ -89,9 +89,12 @@ private struct StatusBar: View {
             if model.phase == .running && !model.signingIn {
                 ActivityFooter()
                 Spacer(minLength: 4)
-                DownloadControls(compact: true)
             } else {
-                Circle().fill(color).frame(width: 8, height: 8)
+                if model.downloadChange == nil {
+                    Circle().fill(color).frame(width: 8, height: 8)
+                } else {
+                    ProgressView()
+                }
                 Text(serverLine).lineLimit(1)
                 Spacer()
             }
@@ -143,7 +146,7 @@ private struct StatusBar: View {
 
     private var serverLine: String {
         switch model.phase {
-        case .starting: return "Starting…"
+        case .starting: return model.downloadChange?.progress ?? "Starting…"
         case .failed: return "Server stopped"
         case .running where model.signingIn:
             return "Signing in with Microsoft. This page is Microsoft's, shown inside \(AppInfo.name())."

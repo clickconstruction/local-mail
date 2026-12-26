@@ -31,18 +31,20 @@ interface SenderMenuProps {
   /** Given when something besides the button opens the menu. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** The button that opens the menu. */
+  /** Which end of what opens it the menu lines up with. */
+  align?: 'start' | 'end';
+  /** The button that opens the menu, or the place it hangs from when something else opens it. */
   children: React.ReactNode;
 }
 
-export function SenderMenu({ address, name, automatic, prefs, compose, open, onOpenChange, children }: SenderMenuProps) {
+export function SenderMenu({ address, name, automatic, prefs, compose, open, onOpenChange, align, children }: SenderMenuProps) {
   const { toast } = useToast();
   const [ownOpen, setOwnOpen] = useState(false);
   const setOpen = onOpenChange ?? setOwnOpen;
   // The menu makes way for what it opened; it would otherwise lie over it.
   const leaveFor = (action: () => void) => () => { setOpen(false); action(); };
   return (
-    <SenderPopover open={open ?? ownOpen} onOpenChange={setOpen} address={address} name={name} automatic={automatic}
+    <SenderPopover open={open ?? ownOpen} onOpenChange={setOpen} align={align} address={address} name={name} automatic={automatic}
       store={prefs.store} change={prefs.change} summary={<MailWithThem address={address} />}
       copied={() => toast({ title: 'Address copied' })}
       compose={leaveFor(() => compose(address))}

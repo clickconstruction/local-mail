@@ -204,6 +204,7 @@ impl CacheService {
 
     /// Hands every mail of the account's cached Inbox that passes `filter` to
     /// `each`, newest first. `filter` is lower case; empty passes everything.
+    /// Snoozed mail is left out until it is back, and is then as new as its return.
     pub(super) async fn scan_inbox(
         tx: &mut Transaction<'_, Sqlite>,
         account_id: &str,
@@ -213,8 +214,10 @@ impl CacheService {
         let mut rows = sqlx::query(
             "SELECT e.id, e.from_address, e.from_name, e.subject, e.in_reply_to, e.flags
              FROM emails e JOIN folders f ON f.id = e.folder_id
+             LEFT JOIN snoozes s ON s.account_id = f.account_id AND s.message_id = e.message_id
              WHERE f.account_id = ? AND f.name = 'INBOX' COLLATE NOCASE
-             ORDER BY COALESCE(e.date,e.internal_date) DESC, e.uid DESC",
+               AND (s.id IS NULL OR s.returned_at IS NOT NULL)
+             ORDER BY COALESCE(s.returned_at,e.date,e.internal_date) DESC, e.uid DESC",
         )
         .bind(account_id)
         .fetch(&mut **tx);
@@ -271,7 +274,8 @@ impl CacheService {
             .await?;
             for mail in mails {
                 let email = Self::decode_list_email(mail);
-                let text = |value: &Option<String>| value.as_deref().unwrap_or_default().to_string();
+                let text =
+                    |value: &Option<String>| value.as_deref().unwrap_or_default().to_string();
                 let automatic = classify(
                     &text(&email.from_address).trim().to_lowercase(),
                     &text(&email.subject),
@@ -318,10 +322,22 @@ mod tests {
         let mut builder = RowBuilder::default();
         let shop = || Some("domain:shop.example.test".to_string());
         builder.add(&mail(1, "jo@example.test", "Jo", true), None, false);
-        builder.add(&mail(2, "orders@shop.example.test", "Shop Orders", true), shop(), false);
+        builder.add(
+            &mail(2, "orders@shop.example.test", "Shop Orders", true),
+            shop(),
+            false,
+        );
         builder.add(&mail(3, "pat@example.test", "Pat", false), None, false);
-        builder.add(&mail(4, "tracking@shop.example.test", "Shop Tracking", false), shop(), false);
-        builder.add(&mail(5, "orders@shop.example.test", "Shop Orders", true), shop(), false);
+        builder.add(
+            &mail(4, "tracking@shop.example.test", "Shop Tracking", false),
+            shop(),
+            false,
+        );
+        builder.add(
+            &mail(5, "orders@shop.example.test", "Shop Orders", true),
+            shop(),
+            false,
+        );
         assert_eq!(builder.mails, 5);
         let rows = builder.finish(false);
         assert_eq!(ids(&rows), [vec![1], vec![2, 4, 5], vec![3]]);
@@ -342,12 +358,27 @@ mod tests {
     fn a_group_goes_by_its_senders_name_and_a_lone_mail_is_no_group() {
         let mut builder = RowBuilder::default();
         let news = || Some("sender:news@example.test".to_string());
-        builder.add(&mail(1, "news@example.test", " Daily News ", false), news(), false);
-        builder.add(&mail(2, "news@example.test", "Daily News", false), news(), false);
-        builder.add(&mail(3, "quiet@example.test", "", false), Some("sender:quiet@example.test".into()), false);
+        builder.add(
+            &mail(1, "news@example.test", " Daily News ", false),
+            news(),
+            false,
+        );
+        builder.add(
+            &mail(2, "news@example.test", "Daily News", false),
+            news(),
+            false,
+        );
+        builder.add(
+            &mail(3, "quiet@example.test", "", false),
+            Some("sender:quiet@example.test".into()),
+            false,
+        );
         let rows = builder.finish(false);
         let group = rows[0].group().unwrap();
-        assert_eq!((group.by, group.label.as_str(), group.unread), ("sender", "Daily News", 0));
+        assert_eq!(
+            (group.by, group.label.as_str(), group.unread),
+            ("sender", "Daily News", 0)
+        );
         assert_eq!(rows[1].group(), None);
     }
 

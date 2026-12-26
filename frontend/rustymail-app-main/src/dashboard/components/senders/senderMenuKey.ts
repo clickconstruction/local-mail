@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// S opens the sender menu for the mail being read. The mail list owns the key,
-// because only the Mail screen has it (S skips a mail on the Process screen); the
+// One key (SENDER_MENU_KEY) opens the sender menu for the mail being read. The mail
+// list owns the key, because only the Mail screen has it; the
 // reading pane beside the list answers, because the menu hangs from its sender button.
 
 import { useEffect, type RefObject } from 'react';
@@ -14,7 +14,7 @@ const SENDER_MENU_EVENT = 'localmail:open-sender-menu';
 // A dialog, a confirmation or an open menu owns its keys.
 const KEY_OWNERS = '[role="dialog"], [role="alertdialog"], [role="menu"][data-state="open"]';
 
-/** Asks for the sender menu when S is pressed while the list is on screen and nothing else has the keyboard. */
+/** Asks for the sender menu when its key is pressed while the list is on screen and nothing else has the keyboard. */
 export function useSenderMenuKey(list: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
