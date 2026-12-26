@@ -258,7 +258,8 @@ to open that mail in the mail window, also when the window was closed.
   unread, and arrived within the last day. Mail that was already on this Mac,
   mail read on another device before it was downloaded, and mail that arrived
   before the account was added here are never announced. Other folders never
-  notify.
+  notify. Snoozed mail is not announced while it is away, and its return is
+  not a notification.
 - macOS asks whether Local Mail may send notifications the first time such a
   mail arrives, not when the app starts. **Settings → General → Notifications**
   shows what macOS allows, asks for it earlier if you like, and links to System
