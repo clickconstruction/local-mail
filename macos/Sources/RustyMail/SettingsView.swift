@@ -158,6 +158,7 @@ private struct GeneralSettings: View {
             } footer: {
                 Text("Mail syncs and Claude can connect only while \(AppInfo.name()) is open. Closing the window keeps it running; quitting stops it.")
             }
+            NewMailNotificationSection()
             Section("Server") {
                 DownloadControls()
                 TextField("Port", value: $port, format: .number.grouping(.never))

@@ -225,7 +225,7 @@ Each sender can be shown your way in the Inbox. Point at a message, open its **�
 menu and choose **Sender settings**, or open a message and press the sender's name
 (or **W**). A grouped row has its own **…** button for the same menu. The menu shows
 how much mail you have exchanged with them, starts a **New mail** to them, opens
-**Their mail** in Search, and holds four settings:
+**Their mail** in Search, and holds five settings:
 
 - **Category**: People, Notifications or Newsletters. **Automatic** goes back to
   what Local Mail works out by itself.
@@ -237,12 +237,45 @@ how much mail you have exchanged with them, starts a **New mail** to them, opens
   Focus while it is unread.
 - **Show with People**: lists their mail with People in Focus without changing
   its category.
+- **Notify me**: whether a new mail from them is announced by a macOS
+  notification. Left alone, senders in People and priority senders notify, and
+  notifications and newsletters stay quiet; the switch wins either way.
+  **Show with People** does not make a sender notify.
 
 The button beside **Classic** and **Focus** lists every sender you have adjusted,
 each with **Reset**. Settings are per account and are kept by the Local Mail
 server on this Mac, so they survive a restart and a cleared browser. None of
 them moves, marks or deletes mail. Sender choices made in an earlier version are
 taken over the first time the Inbox opens.
+
+#### New-mail notifications
+
+Local Mail posts one notification for each new mail in an Inbox whose sender
+notifies. It shows the sender's name and the subject, never the body. Click it
+to open that mail in the mail window, also when the window was closed.
+
+- Only mail that is new counts: downloaded while Local Mail is open, still
+  unread, and arrived within the last day. Mail that was already on this Mac,
+  mail read on another device before it was downloaded, and mail that arrived
+  before the account was added here are never announced. Other folders never
+  notify. Snoozed mail is not announced while it is away, and its return is
+  not a notification.
+- macOS asks whether Local Mail may send notifications the first time such a
+  mail arrives, not when the app starts. **Settings → General → Notifications**
+  shows what macOS allows, asks for it earlier if you like, and links to System
+  Settings when notifications are turned off there. Sound and banner style are
+  set in System Settings.
+- While downloads are paused nothing is announced. After **Resume Downloads**,
+  mail that arrived in the meantime is announced as it is downloaded.
+- Notifications need Local Mail to be open; a closed window is fine, a quit app
+  is not. The app asks its own server on this Mac twice a minute, which reads
+  only the mail already downloaded and contacts no mail provider.
+
+The server decides which mail notifies, so the rule is the same wherever it is
+read (`GET /api/dashboard/inbox/new-mail`). `NEW_MAIL_NOTIFY_WINDOW_SECONDS`
+changes how long after it arrived a mail still counts as new. The dashboard
+shows **Notify me** only when built with `VITE_SENDER_NOTIFICATIONS=true`, as
+`scripts/build-app.sh` does.
 
 ### Folders beside the mail list
 

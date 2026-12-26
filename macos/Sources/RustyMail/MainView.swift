@@ -4,6 +4,7 @@ import RustyMailShell
 /// The main window: the dashboard once the server is up, and a plain explanation until then.
 struct MainView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,7 +15,11 @@ struct MainView: View {
         .frame(minWidth: 900, minHeight: 600)
         // Only our dashboard reserves space for the native window controls.
         .ignoresSafeArea(.container, edges: model.phase == .running && !model.signingIn ? .top : [])
-        .task { await model.startOnce() }
+        .task {
+            // A clicked new-mail notification reopens this window through the model.
+            model.showMainWindow = { openWindow(id: WindowID.main) }
+            await model.startOnce()
+        }
         .alert("Downloads are on", isPresented: $model.showSyncWarning) {
             Button("OK") {}
         } message: {

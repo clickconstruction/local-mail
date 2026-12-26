@@ -128,6 +128,11 @@ pub fn configure_routes() -> impl HttpServiceFactory {
             "/senders/automatic",
             web::post().to(handlers::automatic_category),
         )
+        // New Inbox mail from senders who notify, for the Mac app to announce
+        .route(
+            "/inbox/new-mail",
+            web::get().to(handlers::new_mail_to_announce),
+        )
         .route("/emails", web::get().to(handlers::get_cached_emails))
         // Search over every folder and account
         .route("/search", web::get().to(handlers::search_mail))
