@@ -6,6 +6,9 @@
 //! Folder listings, live and cached.
 
 use super::*;
+use crate::dashboard::services::cache::CachedFolder;
+use crate::dashboard::services::snooze::is_snooze_folder;
+use chrono::Utc;
 
 pub async fn list_folders(
     state: Data<DashboardState>,
@@ -60,6 +63,25 @@ pub async fn list_folders(
 }
 
 /// List folders from the local cache database (no IMAP connection needed)
+/// The Inbox's unread count as the Inbox shows it: mail that is snoozed is not
+/// counted until it is back, and mail that came back is counted until it is opened.
+async fn count_inbox_without_snoozed(
+    state: &DashboardState,
+    account_id: &str,
+    folders: &mut [CachedFolder],
+) {
+    let cache = &state.cache_service;
+    if let Err(e) = cache.settle_snoozes(Utc::now()).await {
+        warn!("Could not settle snoozes for {}: {}", account_id, e);
+    }
+    let Ok(snoozed) = cache.snooze_unseen(account_id).await else {
+        return;
+    };
+    for folder in folders.iter_mut().filter(|f| is_snooze_folder(&f.name)) {
+        folder.unseen_messages = snoozed.apply(folder.unseen_messages);
+    }
+}
+
 pub async fn list_cached_folders(
     state: Data<DashboardState>,
     query: web::Query<EmailQueryParams>,
@@ -92,7 +114,8 @@ pub async fn list_cached_folders(
         .get_all_cached_folders_for_account(&account_id)
         .await
     {
-        Ok(folders) => {
+        Ok(mut folders) => {
+            count_inbox_without_snoozed(&state, &account_id, &mut folders).await;
             let folder_names: Vec<&str> = folders.iter().map(|f| f.name.as_str()).collect();
             info!(
                 "Found {} cached folders for account {}",

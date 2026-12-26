@@ -30,6 +30,8 @@ mod person_summary;
 pub mod process_queue;
 mod search;
 mod search_index;
+pub mod snoozed_mail;
+pub mod snoozes;
 mod stored_mail;
 mod sync_state;
 pub mod vault_state;

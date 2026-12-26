@@ -3,35 +3,39 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-// The strip of one-press actions on a mail row: Reply, Task, Move, Delete and a More
+// The strip of one-press actions on a mail row: Reply, Task, Snooze, Move, Delete and a More
 // menu that lists every action with its key, and in Focus where the sender is grouped. Pointing at a button writes its name and
 // key beside the strip, inside the row, so nothing pops up over other mail.
 
 import React, { useRef, useState } from 'react';
-import { Ellipsis, FolderOpen, Forward, Hourglass, ListChecks, Reply, Trash2, type LucideIcon } from 'lucide-react';
+import { Clock, Ellipsis, FolderOpen, Forward, Hourglass, ListChecks, Reply, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SenderGroupMenu, type SenderGroupChoice } from '../InboxViews';
 import type { Email } from '../types';
-import { ROW_ACTION_GROUPS, STRIP_ACTIONS, keyCapFor, type RowAction, type RowActionSpec } from './rowActions';
+import { keyCapFor, rowActionGroupsFor, stripActionsFor, type RowAction, type RowActionSpec, type RowSnoozeState } from './rowActions';
 import { STRIP_ANCHOR_CLASS_NAME, STRIP_BUTTON_CLASS_NAME, STRIP_DELETE_BUTTON_CLASS_NAME, STRIP_REVEAL_CLASS_NAME, STRIP_ROOMY_ONLY_CLASS_NAME, stripSurface } from './stripLook';
 
-// Local Mail's own icons: Tasks and Waiting are the rail's, Move and Delete the row's.
+// Local Mail's own icons: Tasks and Waiting are the rail's, Move and Delete the row's, the clock snooze's.
 const ICONS: Record<RowAction, LucideIcon> = {
   reply: Reply,
   forward: Forward,
   task: ListChecks,
   waiting: Hourglass,
+  snooze: Clock,
+  wake: Undo2,
   move: FolderOpen,
   trash: Trash2,
 };
 
 const MORE_LABEL = 'More actions';
 
+export type PointedBy = 'pointer' | 'keyboard';
+
 export interface RowQuickActionsHandlers {
   /** Carry out an action on a mail. `anchor` is the strip's place in the row, for a list that opens under it. */
   onAction: (action: RowAction, email: Email, anchor: HTMLElement | null) => void;
-  /** The row whose strip the pointer or the keyboard is on, or null when it has left. */
-  onPointed: (uid: number | null) => void;
+  /** The row whose strip the pointer, or the keyboard, is on; null when that one has left. */
+  onPointed: (uid: number | null, by: PointedBy) => void;
 }
 
 interface RowQuickActionsProps extends RowQuickActionsHandlers {
@@ -39,13 +43,15 @@ interface RowQuickActionsProps extends RowQuickActionsHandlers {
   isSelected: boolean;
   /** In the Focus view: where this sender's mail is listed, offered in the More menu. */
   senderGroup?: SenderGroupChoice;
+  /** Where mail can be snoozed: whether this one is put away. */
+  snooze?: RowSnoozeState;
 }
 
 const KeyCap: React.FC<{ children: string }> = ({ children }) => (
   <kbd className="min-w-4 rounded border border-border bg-background/60 px-1 text-center font-sans text-[11px] leading-4 text-muted-foreground">{children}</kbd>
 );
 
-export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelected, senderGroup, onAction, onPointed }) => {
+export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelected, senderGroup, snooze, onAction, onPointed }) => {
   // The button the pointer or the keyboard is on: its name and key show beside the strip.
   const [hinted, setHinted] = useState<{ label: string; keyCap?: string } | null>(null);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -81,15 +87,15 @@ export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelec
         <span aria-hidden className={`w-9 ${surface.fade}`} />
         <span role="toolbar" aria-label="Quick actions"
           className={`flex items-center gap-0.5 whitespace-nowrap pl-1 pr-1 ${surface.fill}`}
-          onMouseEnter={() => onPointed(email.uid)} onMouseLeave={() => onPointed(null)}
-          onFocus={() => onPointed(email.uid)} onBlur={() => onPointed(null)}>
+          onMouseEnter={() => onPointed(email.uid, 'pointer')} onMouseLeave={() => onPointed(null, 'pointer')}
+          onFocus={() => onPointed(email.uid, 'keyboard')} onBlur={() => onPointed(null, 'keyboard')}>
           {hinted && (
             <span aria-hidden className="mr-1 flex items-center gap-1.5 text-xs font-medium text-foreground">
               {hinted.label}
               {hinted.keyCap && <KeyCap>{hinted.keyCap}</KeyCap>}
             </span>
           )}
-          {STRIP_ACTIONS.map(stripButton)}
+          {stripActionsFor(snooze).map(stripButton)}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label={MORE_LABEL} {...hintFor(MORE_LABEL)} className={`inline-flex ${STRIP_BUTTON_CLASS_NAME}`}>
@@ -97,7 +103,7 @@ export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelec
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
-              {ROW_ACTION_GROUPS.map((group, index) => (
+              {rowActionGroupsFor(snooze).map((group, index) => (
                 <React.Fragment key={group[0].action}>
                   {index > 0 && <DropdownMenuSeparator />}
                   {group.map((spec) => {
@@ -106,7 +112,7 @@ export const RowQuickActions: React.FC<RowQuickActionsProps> = ({ email, isSelec
                       <DropdownMenuItem key={spec.action} onSelect={() => act(spec.action)}>
                         <Icon aria-hidden className="mr-2 h-4 w-4 text-muted-foreground" />
                         {spec.label}
-                        <DropdownMenuShortcut>{keyCapFor(spec.action)}</DropdownMenuShortcut>
+                        {keyCapFor(spec.action) && <DropdownMenuShortcut>{keyCapFor(spec.action)}</DropdownMenuShortcut>}
                       </DropdownMenuItem>
                     );
                   })}

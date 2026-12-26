@@ -9,8 +9,9 @@
 
 import { useState } from 'react';
 import type { DecisionDetails } from '../../process/DecisionPanel';
+import { askSnooze } from '../../snooze/snoozeAsk';
 import type { Email } from '../types';
-import type { RowQuickActionsHandlers } from './RowQuickActions';
+import type { PointedBy, RowQuickActionsHandlers } from './RowQuickActions';
 import type { RowAction } from './rowActions';
 import { useFollowUpActions } from './useFollowUpActions';
 import { useRowActionKeys } from './useRowActionKeys';
@@ -56,7 +57,9 @@ interface UseRowQuickActionsArgs {
 
 export function useRowQuickActions(args: UseRowQuickActionsArgs) {
   const { accountId, currentFolder, visibleEmails, previewEmail } = args;
-  const [pointedUid, setPointedUid] = useState<number | null>(null);
+  // The pointer and the keyboard can each be on a strip; where both are, the pointer's row has the keys.
+  const [on, setOn] = useState<Record<PointedBy, number | null>>({ pointer: null, keyboard: null });
+  const pointedUid = on.pointer ?? on.keyboard;
   const [compose, setCompose] = useState<RowCompose | null>(null);
   const [waitingFor, setWaitingFor] = useState<Email | null>(null);
   const followUps = useFollowUpActions(accountId, currentFolder);
@@ -84,6 +87,11 @@ export function useRowQuickActions(args: UseRowQuickActionsArgs) {
         return void followUps.addToTasks(email);
       case 'waiting':
         return setWaitingFor(email);
+      // The list's snooze owns the picker and the rows (snooze/useListSnooze.tsx).
+      case 'snooze':
+        return askSnooze(email.uid, 'pick');
+      case 'wake':
+        return askSnooze(email.uid, 'wake');
       case 'move':
         return showFolderList(email, anchor);
       case 'trash':
@@ -121,9 +129,14 @@ export function useRowQuickActions(args: UseRowQuickActionsArgs) {
     },
   });
 
-  const quickActions: RowQuickActionsHandlers = { onAction: runAction, onPointed: setPointedUid };
+  const quickActions: RowQuickActionsHandlers = {
+    onAction: runAction,
+    onPointed: (uid, by) => setOn((previous) => ({ ...previous, [by]: uid })),
+  };
   return {
     quickActions,
+    // The row whose strip is pointed at, for the keys of other features of the list.
+    pointedUid: previewEmail ? null : pointedUid,
     compose,
     closeCompose: () => setCompose(null),
     waitingFor,

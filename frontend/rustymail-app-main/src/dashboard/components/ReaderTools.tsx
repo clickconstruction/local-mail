@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AppWindow, Code, FileText, Forward, Image, Maximize, Printer, Reply, Shield, ShieldCheck, ShieldOff, Sparkles, type LucideIcon } from 'lucide-react';
+import { AppWindow, Clock, Code, FileText, Forward, Image, Maximize, Printer, Reply, Shield, ShieldCheck, ShieldOff, Sparkles, type LucideIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { READING_MODES, type ReadingMode } from './reader/readingMode';
 
@@ -25,6 +25,8 @@ interface Props {
   smartSuggest?: { on: boolean; toggle: () => void };
   reply: () => void;
   forward: () => void;
+  /** Opens the snooze picker, where the open mail can be snoozed. */
+  snooze?: () => void;
 }
 
 // Copy only the sanitized message. Never request another image when opening or printing.
@@ -133,6 +135,7 @@ export default function ReaderTools(props: Props) {
     <div role="group" aria-label="Message actions" ref={tools} className="reader-tools flex shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1.5">
       <Tool icon={Reply} label="Reply" run={props.reply} />
       <Tool icon={Forward} label="Forward" run={props.forward} />
+      {props.snooze && <Tool icon={Clock} label="Snooze" run={props.snooze} />}
       {props.toggleFormat && <Tool icon={props.formatted ? FileText : Code} label={props.formatted ? 'Plain text' : 'HTML'} run={props.toggleFormat} />}
       {props.showImages && <Tool icon={Image} label="Show images" run={props.showImages} />}
       <span className="flex-1" />

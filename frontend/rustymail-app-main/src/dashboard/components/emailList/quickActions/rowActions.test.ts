@@ -7,19 +7,49 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keyForAction } from '../../process/processLogic.ts';
-import { ROW_ACTION_GROUPS, STRIP_ACTIONS, keyCapFor, keyIsTaken, keyTargetUid, rowActionForKey } from './rowActions.ts';
+import { listSnoozeKey } from '../../snooze/snoozeKeys.ts';
+import { ROW_ACTION_GROUPS, keyCapFor, keyIsTaken, keyTargetUid, rowActionForKey, rowActionGroupsFor, stripActionsFor } from './rowActions.ts';
 
 const all = ROW_ACTION_GROUPS.flat();
+const inInbox = { isAsleep: false };
+const putAway = { isAsleep: true };
+// The actions this file's listener answers: every one with a key except Delete and Snooze, which keep their own rules.
+const lettered = all.filter((spec) => !['trash', 'snooze', 'wake'].includes(spec.action));
 
 test('the strip shows Reply, Task and Move, and Delete last', () => {
-  assert.deepEqual(STRIP_ACTIONS.map((spec) => spec.action), ['reply', 'task', 'move', 'trash']);
+  assert.deepEqual(stripActionsFor().map((spec) => spec.action), ['reply', 'task', 'move', 'trash']);
+});
+
+test('where mail can be snoozed the strip has Snooze before Move', () => {
+  assert.deepEqual(stripActionsFor(inInbox).map((spec) => spec.action), ['reply', 'task', 'snooze', 'move', 'trash']);
+  assert.deepEqual(stripActionsFor(putAway).map((spec) => spec.action), ['reply', 'task', 'snooze', 'move', 'trash']);
 });
 
 test('the More menu lists every action, the strip’s included, each once', () => {
   const actions = all.map((spec) => spec.action);
   assert.equal(new Set(actions).size, actions.length);
-  for (const spec of STRIP_ACTIONS) assert.ok(actions.includes(spec.action));
-  assert.equal(all[all.length - 1].action, 'trash');
+  for (const snooze of [undefined, inInbox, putAway]) {
+    const offered = rowActionGroupsFor(snooze).flat().map((spec) => spec.action);
+    for (const spec of stripActionsFor(snooze)) assert.ok(offered.includes(spec.action));
+    assert.equal(offered[offered.length - 1], 'trash');
+    assert.equal(rowActionGroupsFor(snooze).some((group) => group.length === 0), false);
+  }
+});
+
+test('Snooze is offered only where mail can be snoozed, and bringing a mail back only while it is put away', () => {
+  const offered = (snooze?: { isAsleep: boolean }) => rowActionGroupsFor(snooze).flat().map((spec) => spec.action);
+  assert.equal(offered().includes('snooze'), false);
+  assert.equal(offered().includes('wake'), false);
+  assert.equal(offered(inInbox).includes('snooze'), true);
+  assert.equal(offered(inInbox).includes('wake'), false);
+  assert.equal(offered(putAway).includes('snooze'), true);
+  assert.equal(offered(putAway).includes('wake'), true);
+});
+
+test('a mail already put away is offered a change of its time', () => {
+  const labelOf = (snooze: { isAsleep: boolean }) => rowActionGroupsFor(snooze).flat().find((spec) => spec.action === 'snooze')?.label;
+  assert.equal(labelOf(inInbox), 'Snooze');
+  assert.equal(labelOf(putAway), 'Change snooze');
 });
 
 test('each action’s key is the Process screen’s key for the same decision', () => {
@@ -30,19 +60,27 @@ test('each action’s key is the Process screen’s key for the same decision', 
   assert.equal(keyCapFor('move'), keyForAction('file'));
 });
 
-test('no two actions share a key, and every action has a name and a key', () => {
-  const caps = all.map((spec) => keyCapFor(spec.action));
+test('Snooze shows the key its own listener answers, and this one leaves that key alone', () => {
+  assert.equal(keyCapFor('snooze'), 'S');
+  assert.equal(listSnoozeKey({ key: 's' }), 'pick');
+  assert.equal(rowActionForKey({ key: 's' }), null);
+  assert.equal(rowActionForKey({ key: 'S' }), null);
+});
+
+test('no two actions share a key, and every action has a name', () => {
+  const caps = all.map((spec) => keyCapFor(spec.action)).filter((cap) => cap !== undefined);
   assert.equal(new Set(caps).size, caps.length);
-  for (const spec of all) {
-    assert.ok(spec.label.length > 0);
-    assert.ok(keyCapFor(spec.action).length > 0);
-  }
+  for (const spec of all) assert.ok(spec.label.length > 0);
+  // Only bringing a snoozed mail back has no key of its own in the list.
+  assert.deepEqual(all.filter((spec) => keyCapFor(spec.action) === undefined).map((spec) => spec.action), ['wake']);
 });
 
 test('the key drawn beside an action is the key that asks for it', () => {
-  for (const spec of all.filter((candidate) => candidate.action !== 'trash')) {
-    assert.equal(rowActionForKey({ key: keyCapFor(spec.action) }), spec.action);
-    assert.equal(rowActionForKey({ key: keyCapFor(spec.action).toLowerCase() }), spec.action);
+  for (const spec of lettered) {
+    const cap = keyCapFor(spec.action);
+    assert.ok(cap);
+    assert.equal(rowActionForKey({ key: cap }), spec.action);
+    assert.equal(rowActionForKey({ key: cap.toLowerCase() }), spec.action);
   }
 });
 

@@ -198,11 +198,18 @@ A quiet check updates the completion time. A failed check or a check overdue by 
 two intervals is flagged even when another account is current. After reopening, allow one
 interval for the next scheduled check.
 
-Downloads start paused. Choose **Resume** in the bottom bar or in
-**Settings → General**. Save unfinished work before confirming, since the mail
-window reloads. Local Mail checks all connected accounts now and on the configured
-schedule while running. The pause icon at the right end of the bar keeps sign-in
-and cached mail. Both choices persist across launches. Cancel leaves things as they are.
+Downloads start paused. Choose **Resume** at the start of the bottom bar, beside the
+status it changes, or in **Settings → General**. Save unfinished work before confirming,
+since the mail window reloads. Local Mail checks all connected accounts now and on the
+configured schedule while running. **Pause** takes the same place while downloads are on,
+and keeps sign-in and cached mail. Both choices persist across launches. Cancel leaves
+things as they are.
+
+Rest the pointer on Resume or Pause, or Tab to it with Keyboard navigation on, for a card
+that says how things stand and what the button will do: ask to confirm, reload the mail
+window, then check or stop. The card goes when the pointer leaves, on any key or on a
+click. Until an account is connected the bar points to Accounts and Resume is not
+highlighted; an account added after resuming starts downloading as soon as it connects.
 
 ### Inbox views
 
@@ -266,7 +273,8 @@ Use **Print** or **⌘P** to open the Mac print dialog. The handoff includes the
 
 Point at a message in the list and a strip of buttons appears over the end of its
 subject and preview: **Reply**, **Add to Tasks**, **Move to folder**, **Delete** and a
-**…** menu. The sender and date stay where they are. Pointing at a button writes its name
+**…** menu. In the Inbox and the Snoozed list there is also **Snooze**, before Move to
+folder. The sender and date stay where they are. Pointing at a button writes its name
 and key beside the strip. The **…** menu lists every action with its key. Tab reaches the
 strip from the keyboard. When the list is dragged narrow the strip keeps **Delete** and
 **…**.
@@ -277,16 +285,17 @@ strip from the keyboard. When the list is dragged narrow the strip keeps **Delet
 | **G** | Forward. |
 | **T** | Add to Tasks. The subject becomes the task and the message stays where it is. |
 | **D** | Waiting on someone. Asks who, as **Delegate** does in Process. |
+| **S** | Snooze, in the Inbox. Opens the list of times. In the Snoozed list it changes the time, and the **…** menu has **Back to Inbox now**. |
 | **F** | Move to folder. Opens the folder list; Tab and Return choose from the keyboard. |
 | **Delete** | Move to the trash folder. |
 
-These are the same letters as in **Process**. A key acts on the open message. While the
+The letters other than **S** are the same as in **Process**. A key acts on the open message. While the
 pointer or the keyboard is on another message's strip, it acts on that message, so the key
 shown beside a button is true for the row it is shown on. Add to Tasks, Waiting on
 someone, Move to folder and Delete each show a one-line notice with **Undo**. The keys do
 nothing while you are typing in a field, with Command, Control or Option held, or while
 a compose window, a dialog or a menu is open. In the preview that a double-click opens,
-only Delete acts.
+only Delete and **S** act.
 
 ### Deleting mail
 

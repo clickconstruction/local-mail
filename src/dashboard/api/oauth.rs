@@ -277,59 +277,6 @@ pub async fn oauth_status(state: web::Data<DashboardState>) -> HttpResponse {
     }))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use base64::engine::general_purpose::STANDARD as BASE64;
-
-    /// Build a fake JWT with the given JSON payload (no real signature).
-    fn fake_jwt(payload_json: &str) -> String {
-        let header = BASE64.encode(b"{\"alg\":\"none\"}");
-        let payload = BASE64
-            .encode(payload_json.as_bytes())
-            .replace('+', "-")
-            .replace('/', "_")
-            .trim_end_matches('=')
-            .to_string();
-        format!("{}.{}.sig", header, payload)
-    }
-
-    #[test]
-    fn test_extract_email_preferred_username() {
-        let jwt = fake_jwt(r#"{"preferred_username":"user@outlook.com","sub":"abc"}"#);
-        assert_eq!(
-            extract_email_from_jwt(&jwt),
-            Some("user@outlook.com".to_string())
-        );
-    }
-
-    #[test]
-    fn test_email_takes_priority_over_preferred_username() {
-        let jwt =
-            fake_jwt(r#"{"email":"admin@contoso.com","preferred_username":"other@contoso.com"}"#);
-        assert_eq!(
-            extract_email_from_jwt(&jwt),
-            Some("admin@contoso.com".to_string())
-        );
-    }
-
-    #[test]
-    fn test_extract_email_no_email_field() {
-        let jwt = fake_jwt(r#"{"sub":"abc","name":"Test User"}"#);
-        assert_eq!(extract_email_from_jwt(&jwt), None);
-    }
-
-    #[test]
-    fn test_extract_email_invalid_jwt() {
-        assert_eq!(extract_email_from_jwt("not-a-jwt"), None);
-        assert_eq!(extract_email_from_jwt(""), None);
-        assert_eq!(
-            extract_email_from_jwt(&fake_jwt(r#"{"preferred_username":"not-an-address"}"#)),
-            None
-        );
-    }
-}
-
 pub async fn google_authorize(
     data: web::Json<crate::dashboard::services::oauth_service::google::Request>,
     app: web::Data<DashboardState>,
@@ -426,4 +373,57 @@ pub async fn google_complete(
         return fail("Account connected. Select the default account in Accounts.");
     }
     HttpResponse::Ok().json(serde_json::json!({"success":true}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::engine::general_purpose::STANDARD as BASE64;
+
+    /// Build a fake JWT with the given JSON payload (no real signature).
+    fn fake_jwt(payload_json: &str) -> String {
+        let header = BASE64.encode(b"{\"alg\":\"none\"}");
+        let payload = BASE64
+            .encode(payload_json.as_bytes())
+            .replace('+', "-")
+            .replace('/', "_")
+            .trim_end_matches('=')
+            .to_string();
+        format!("{}.{}.sig", header, payload)
+    }
+
+    #[test]
+    fn test_extract_email_preferred_username() {
+        let jwt = fake_jwt(r#"{"preferred_username":"user@outlook.com","sub":"abc"}"#);
+        assert_eq!(
+            extract_email_from_jwt(&jwt),
+            Some("user@outlook.com".to_string())
+        );
+    }
+
+    #[test]
+    fn test_email_takes_priority_over_preferred_username() {
+        let jwt =
+            fake_jwt(r#"{"email":"admin@contoso.com","preferred_username":"other@contoso.com"}"#);
+        assert_eq!(
+            extract_email_from_jwt(&jwt),
+            Some("admin@contoso.com".to_string())
+        );
+    }
+
+    #[test]
+    fn test_extract_email_no_email_field() {
+        let jwt = fake_jwt(r#"{"sub":"abc","name":"Test User"}"#);
+        assert_eq!(extract_email_from_jwt(&jwt), None);
+    }
+
+    #[test]
+    fn test_extract_email_invalid_jwt() {
+        assert_eq!(extract_email_from_jwt("not-a-jwt"), None);
+        assert_eq!(extract_email_from_jwt(""), None);
+        assert_eq!(
+            extract_email_from_jwt(&fake_jwt(r#"{"preferred_username":"not-an-address"}"#)),
+            None
+        );
+    }
 }

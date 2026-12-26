@@ -11,8 +11,8 @@
 // strip can drop to Delete and More when the list is dragged narrow.
 export const STRIP_HOST_CLASS_NAME = 'relative [container-type:inline-size]';
 
-// Strip actions other than Delete and More need this much room (18rem is 288px).
-export const STRIP_ROOMY_ONLY_CLASS_NAME = 'hidden [@container(min-width:18rem)]:inline-flex';
+// Strip actions other than Delete and More need this much room (20rem is 320px).
+export const STRIP_ROOMY_ONLY_CLASS_NAME = 'hidden [@container(min-width:20rem)]:inline-flex';
 
 // A row that is not the open mail is filled while the keyboard is on its strip or its
 // More menu is open, as it is under the pointer: the strip always has its row's colour.

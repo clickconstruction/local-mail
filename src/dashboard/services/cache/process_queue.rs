@@ -50,6 +50,10 @@ impl CacheService {
                      WHERE d.account_id = f.account_id AND d.from_folder = f.name
                        AND d.from_uid = e.uid AND d.message_id IS e.message_id
                        AND d.to_folder IS NULL AND d.undone_at IS NULL)
+               AND NOT EXISTS
+                   (SELECT 1 FROM snoozes s
+                     WHERE s.account_id = f.account_id AND s.message_id = e.message_id
+                       AND s.returned_at IS NULL AND f.name = 'INBOX' COLLATE NOCASE)
              ORDER BY COALESCE(e.date, e.internal_date) DESC, e.uid DESC
              LIMIT ?",
         )

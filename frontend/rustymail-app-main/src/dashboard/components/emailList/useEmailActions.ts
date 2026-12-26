@@ -329,6 +329,7 @@ export function useEmailActions({
     handleSync,
     downloadAttachment,
     removeEmail,
+    leaveList,
     handleMoveToFolder,
   };
 }

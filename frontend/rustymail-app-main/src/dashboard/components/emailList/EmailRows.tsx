@@ -14,6 +14,9 @@ import type { Group, Rules, Section } from './inbox';
 import { FocusGroup } from './InboxViews';
 import { RowQuickActions, type RowQuickActionsHandlers } from './quickActions/RowQuickActions';
 import { STRIP_HOST_CLASS_NAME, rowWithStripClassName } from './quickActions/stripLook';
+import { BackDot, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
+import { snoozeOf, wakeHeading, type RowSnooze } from '../snooze/snoozeRows';
+import { canSnoozeIn, isAsleep, isFreshlyBack } from '../snooze/snoozeState';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
 // whole text out of the page.
@@ -37,6 +40,8 @@ interface EmailRowsProps {
   currentFolder: string;
   /** What a press on a row's strip of quick actions does. */
   quickActions: RowQuickActionsHandlers;
+  /** Snooze on the rows, in a build that has it. */
+  snooze?: RowSnooze;
 }
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
@@ -49,15 +54,24 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   setSelectedEmail,
   currentFolder,
   quickActions,
+  snooze,
 }) => {
   const renderRows = (emails: Email[]) => emails.map((email, arrayIndex) => {
     const offset = (currentPage - 1) * pageSize;
     const emailIndex = focus ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
+    const state = snooze && snoozeOf(snooze, email);
+    const heading = snooze ? wakeHeading(snooze, email, emails[arrayIndex - 1]) : null;
+    const date = (
+      <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
+        {listDate(email.date, email.internal_date)}
+      </span>
+    );
     return (
-    // One click shows the mail in the reading pane; a double click opens its preview.
+    <React.Fragment key={email.id}>
+    {heading && <WakeHeading>{heading}</WakeHeading>}
+    {/* One click shows the mail in the reading pane; a double click opens its preview. */}
     <div
-      key={email.id}
       className={`${emailRowClassName(isSelected)} ${rowWithStripClassName(isSelected)}`}
       aria-current={isSelected ? 'true' : undefined}
       onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
@@ -65,7 +79,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
     >
       {/* Line 1: who and when. The sender gives way to the date, which never wraps. */}
       <div className="flex items-center gap-2">
-        {email.flags.includes('Seen') ? null : (
+        {isFreshlyBack(state) ? <BackDot state={state} /> : email.flags.includes('Seen') ? null : (
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
         <span className="flex-1 min-w-0 truncate text-sm font-semibold">
@@ -75,9 +89,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
                 : 'No recipients')
             : (email.from_name || email.from_address || 'Unknown sender')}
         </span>
-        <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
-          {listDate(email.date, email.internal_date)}
-        </span>
+        {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
       </div>
       {/* Lines 2 and 3, with the strip of quick actions lying over their end while the mouse is
           over the row or the keyboard is on the strip. */}
@@ -95,11 +107,13 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
           </div>
         )}
         <RowQuickActions email={email} isSelected={isSelected} {...quickActions}
+          snooze={snooze && canSnoozeIn(currentFolder) ? { isAsleep: isAsleep(state) } : undefined}
           senderGroup={focus && email.sender_key
             ? { rule: focus.rules[email.sender_key], setRule: group => focus.setRule(email.sender_key!, group) }
             : undefined} />
       </div>
     </div>
+    </React.Fragment>
     );
   });
 

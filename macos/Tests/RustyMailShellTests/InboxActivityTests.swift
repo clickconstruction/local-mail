@@ -16,6 +16,25 @@ final class InboxActivityTests: XCTestCase {
         XCTAssertEqual(report([row()], paused: true).detail, "Last inbox check 1 min ago")
         XCTAssertEqual(report([row(), row(), row()]).detail, "All 3 inboxes checked within 2 min")
     }
+    func testPausedBarPointsToAccountsUntilOneIsConnected() {
+        func paused(_ rows: [InboxActivity], hasAccounts: Bool) -> MailActivity {
+            MailActivity(rows, paused: true, interval: 300, waitingSince: Date(timeIntervalSince1970: Double(now)),
+                         hasAccounts: hasAccounts, at: Date(timeIntervalSince1970: Double(now)))
+        }
+        XCTAssertEqual(paused([], hasAccounts: false).detail, "Add an account in Accounts")
+        XCTAssertEqual(paused([], hasAccounts: true).detail, "Sign-in stays active")
+        XCTAssertEqual(paused([row(age: nil)], hasAccounts: true).detail, "Sign-in stays active")
+        XCTAssertEqual(paused([row()], hasAccounts: true).detail, "Last inbox check 1 min ago")
+        XCTAssertEqual(report(nil, paused: true).detail, "Sign-in stays active")
+    }
+    func testLastCheckIsTheNewestAndIgnoresAClockThatIsBehind() {
+        XCTAssertEqual(report([row(age: 400), row(age: 90)], paused: true).lastCheck, "1 min ago")
+        XCTAssertNil(report([row(age: nil)], paused: true).lastCheck)
+        XCTAssertNil(report([row(age: -180)], paused: true).lastCheck)
+        XCTAssertEqual(MailActivity.cadence(300), "5 minutes")
+        XCTAssertEqual(MailActivity.cadence(3600), "hour")
+        XCTAssertEqual(MailActivity.cadence(90), "90 seconds")
+    }
     func testQuietInboxVersusMissingData() {
         let quiet = report([row()])
         XCTAssertEqual(quiet.health, .current)
