@@ -32,6 +32,8 @@ pub mod process_queue;
 mod search;
 mod search_index;
 pub mod sender_prefs;
+pub mod snoozed_mail;
+pub mod snoozes;
 mod stored_mail;
 mod sync_state;
 pub mod vault_state;

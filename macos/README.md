@@ -198,11 +198,18 @@ A quiet check updates the completion time. A failed check or a check overdue by 
 two intervals is flagged even when another account is current. After reopening, allow one
 interval for the next scheduled check.
 
-Downloads start paused. Choose **Resume** in the bottom bar or in
-**Settings → General**. Save unfinished work before confirming, since the mail
-window reloads. Local Mail checks all connected accounts now and on the configured
-schedule while running. The pause icon at the right end of the bar keeps sign-in
-and cached mail. Both choices persist across launches. Cancel leaves things as they are.
+Downloads start paused. Choose **Resume** at the start of the bottom bar, beside the
+status it changes, or in **Settings → General**. Save unfinished work before confirming,
+since the mail window reloads. Local Mail checks all connected accounts now and on the
+configured schedule while running. **Pause** takes the same place while downloads are on,
+and keeps sign-in and cached mail. Both choices persist across launches. Cancel leaves
+things as they are.
+
+Rest the pointer on Resume or Pause, or Tab to it with Keyboard navigation on, for a card
+that says how things stand and what the button will do: ask to confirm, reload the mail
+window, then check or stop. The card goes when the pointer leaves, on any key or on a
+click. Until an account is connected the bar points to Accounts and Resume is not
+highlighted; an account added after resuming starts downloading as soon as it connects.
 
 ### Inbox views
 
@@ -215,7 +222,7 @@ Newsletters. Each section has its own pages. The dashboard remembers the view.
 ### Sender settings
 
 Each sender can be shown your way in the Inbox. Point at a message and choose
-**…**, or open a message and press the sender's name (or **S**). The menu shows
+**…**, or open a message and press the sender's name (or **W**). The menu shows
 how much mail you have exchanged with them, starts a **New mail** to them, opens
 **Their mail** in Search, and holds four settings:
 

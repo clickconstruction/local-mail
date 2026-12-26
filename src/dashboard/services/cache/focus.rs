@@ -112,7 +112,8 @@ pub fn classify(sender: &str, subject: &str, reply: bool) -> Group {
 }
 
 impl CacheService {
-    /// Sort the entire cached Inbox into sections and rows before paging. Only
+    /// Sort the entire cached Inbox into sections and rows before paging. Snoozed
+    /// mail is left out until it is back, and is then as new as its return. Only
     /// decode bodies for the rows displayed, in one snapshot, even when many
     /// recent messages are bulk. The owner's sender settings win over `classify`.
     pub async fn focus_inbox(&self, request: &FocusRequest) -> Result<Vec<Section>, CacheError> {

@@ -204,6 +204,7 @@ impl CacheService {
 
     /// Hands every mail of the account's cached Inbox that passes `filter` to
     /// `each`, newest first. `filter` is lower case; empty passes everything.
+    /// Snoozed mail is left out until it is back, and is then as new as its return.
     pub(super) async fn scan_inbox(
         tx: &mut Transaction<'_, Sqlite>,
         account_id: &str,
@@ -213,8 +214,10 @@ impl CacheService {
         let mut rows = sqlx::query(
             "SELECT e.id, e.from_address, e.from_name, e.subject, e.in_reply_to, e.flags
              FROM emails e JOIN folders f ON f.id = e.folder_id
+             LEFT JOIN snoozes s ON s.account_id = f.account_id AND s.message_id = e.message_id
              WHERE f.account_id = ? AND f.name = 'INBOX' COLLATE NOCASE
-             ORDER BY COALESCE(e.date,e.internal_date) DESC, e.uid DESC",
+               AND (s.id IS NULL OR s.returned_at IS NOT NULL)
+             ORDER BY COALESCE(s.returned_at,e.date,e.internal_date) DESC, e.uid DESC",
         )
         .bind(account_id)
         .fetch(&mut **tx);

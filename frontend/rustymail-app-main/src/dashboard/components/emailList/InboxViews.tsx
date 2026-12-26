@@ -12,13 +12,15 @@ const accents = { people: 'text-primary', notifications: 'text-sky-600 dark:text
 interface InboxSwitchProps {
   view: InboxView;
   choose: (view: InboxView) => void;
-  /** Something of the Inbox's own at the end of the line, such as the senders the owner adjusted. */
+  /** Something of the Inbox's own at the end of the line. */
   extra?: React.ReactNode;
+  /** The senders the owner adjusted, when there are any. They take the caption's room in a narrow list. */
+  adjusted?: React.ReactNode;
 }
 
-export function InboxSwitch({ view, choose, extra }: InboxSwitchProps) {
+export function InboxSwitch({ view, choose, extra, adjusted }: InboxSwitchProps) {
   return (
-    <div className="flex items-center gap-2 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2 [container-type:inline-size]" role="group" aria-label="Inbox view">
       <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
         {(['classic', 'focus'] as const).map(mode => {
           const Icon = mode === 'classic' ? Clock3 : Layers;
@@ -32,12 +34,15 @@ export function InboxSwitch({ view, choose, extra }: InboxSwitchProps) {
           );
         })}
       </div>
-      {/* The caption shows where there is room for it: later when something else shares the line. */}
-      <span className={'ml-auto hidden whitespace-nowrap text-xs text-muted-foreground ' +
-        (extra ? '[@container(min-width:27rem)]:inline' : '[@container(min-width:19rem)]:inline')}>
-        {view === 'classic' ? 'Newest first' : 'People first'}
+      <span className="ml-auto flex items-center gap-2">
+        {/* The caption shows where there is room for it: later when the adjusted senders share the line. */}
+        <span className={'hidden whitespace-nowrap text-xs text-muted-foreground ' +
+          (adjusted ? '[@container(min-width:27rem)]:inline' : '[@container(min-width:19rem)]:inline')}>
+          {view === 'classic' ? 'Newest first' : 'People first'}
+        </span>
+        {adjusted}
+        {extra}
       </span>
-      {extra && <span className="ml-auto shrink-0 [@container(min-width:27rem)]:ml-0">{extra}</span>}
     </div>
   );
 }

@@ -14,6 +14,9 @@ import type { Group, RowGroup, Section } from './inbox';
 import { FocusGroup } from './InboxViews';
 import { collapseByKey } from '../senders/groupRows';
 import { GroupRow, PriorityMark, type SenderRowsFeature } from '../senders/GroupRow';
+import { BackDot, SnoozeRowButtons, SnoozeWhen, WakeHeading } from '../snooze/SnoozeRowParts';
+import { snoozeOf, wakeHeading, type RowSnooze } from '../snooze/snoozeRows';
+import { canSnoozeIn, isFreshlyBack } from '../snooze/snoozeState';
 
 // The preview line is cut to the row's width by CSS; this only keeps a long mail's
 // whole text out of the page.
@@ -39,6 +42,8 @@ interface EmailRowsProps {
   currentFolder: string;
   handleMoveClick: (email: Email, event: React.MouseEvent) => void;
   handleDeleteEmail: (email: Email, event: React.MouseEvent) => void;
+  /** Snooze on the rows, in a build that has it. */
+  snooze?: RowSnooze;
 }
 
 export const EmailRows: React.FC<EmailRowsProps> = ({
@@ -54,16 +59,26 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
   currentFolder,
   handleMoveClick,
   handleDeleteEmail,
+  snooze,
 }) => {
-  const renderRow = (email: Email, arrayIndex: number) => {
+  const renderRow = (email: Email, emails: Email[]) => {
+    const arrayIndex = emails.indexOf(email);
     const offset = (currentPage - 1) * pageSize;
     // The Inbox is listed in rows, so a mail's place on the page is not its place in the folder.
     const emailIndex = focus || senders ? NOT_IN_A_LIST : offset + arrayIndex;
     const isSelected = email.uid === selectedUid;
+    const state = snooze && snoozeOf(snooze, email);
+    const heading = snooze ? wakeHeading(snooze, email, emails[arrayIndex - 1]) : null;
+    const date = (
+      <span className="flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
+        {listDate(email.date, email.internal_date)}
+      </span>
+    );
     return (
-    // One click shows the mail in the reading pane; a double click opens its preview.
+    <React.Fragment key={email.id}>
+    {heading && <WakeHeading>{heading}</WakeHeading>}
+    {/* One click shows the mail in the reading pane; a double click opens its preview. */}
     <div
-      key={email.id}
       className={emailRowClassName(isSelected)}
       aria-current={isSelected ? 'true' : undefined}
       onClick={() => onEmailSelect?.({ uid: email.uid, message_id: email.message_id, index: emailIndex })}
@@ -71,7 +86,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
     >
       {/* Line 1: who and when. The sender gives way to the date, which never wraps. */}
       <div className="flex items-center gap-2">
-        {email.flags.includes('Seen') ? null : (
+        {isFreshlyBack(state) ? <BackDot state={state} /> : email.flags.includes('Seen') ? null : (
           <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0" role="img" aria-label="Unread" title="Unread" />
         )}
         <span className="min-w-0 truncate text-sm font-semibold">
@@ -82,8 +97,8 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
             : (email.from_name || email.from_address || 'Unknown sender')}
         </span>
         {senders?.isPriority(email) && <PriorityMark />}
-        <span className="ml-auto flex-shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={formatDate(email.date, email.internal_date)}>
-          {listDate(email.date, email.internal_date)}
+        <span className="ml-auto flex flex-shrink-0 items-center">
+          {snooze ? <SnoozeWhen snooze={snooze} email={email}>{date}</SnoozeWhen> : date}
         </span>
       </div>
       {/* Line 2: the subject, with the row's buttons at its end while the mouse is over the row
@@ -95,6 +110,7 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         <span className="flex-1 min-w-0 truncate text-sm">{email.subject || '(No subject)'}</span>
         <span className={ROW_BUTTONS_CLASS_NAME}>
           {senders?.menu(email)}
+          {snooze && canSnoozeIn(currentFolder) && <SnoozeRowButtons snooze={snooze} email={email} />}
           <button
             onClick={(e) => handleMoveClick(email, e)}
             className={`hover:bg-blue-500/10 p-0.5 rounded ${ROW_BUTTON_FOCUS_CLASS_NAME}`}
@@ -118,17 +134,18 @@ export const EmailRows: React.FC<EmailRowsProps> = ({
         </div>
       )}
     </div>
+    </React.Fragment>
     );
   };
 
   // Each mail keeps its place in the page, so a mail inside a group still knows its index.
-  const renderRows = (emails: Email[], rowGroups: RowGroup[] = []) => !senders ? emails.map(renderRow) : collapseByKey(emails, rowGroups).map(item =>
-    item.kind === 'mail' ? renderRow(item.email, emails.indexOf(item.email)) : (
+  const renderRows = (emails: Email[], rowGroups: RowGroup[] = []) => !senders ? emails.map(email => renderRow(email, emails)) : collapseByKey(emails, rowGroups).map(item =>
+    item.kind === 'mail' ? renderRow(item.email, emails) : (
       <GroupRow key={item.group.key} group={item.group} menu={senders.menu(item.group.emails[0])}
         priority={item.group.emails.every(senders.isPriority)}
         startOpen={item.group.emails.some(email => email.uid === selectedUid)}
         openInSearch={senders.openInSearch && (() => senders.openInSearch?.(item.group))}>
-        {item.group.emails.map(email => renderRow(email, emails.indexOf(email)))}
+        {item.group.emails.map(email => renderRow(email, emails))}
       </GroupRow>
     ));
 

@@ -13,8 +13,8 @@ export const SHARED_MAIL_PROVIDERS: readonly string[] = sharedMailProviders;
 // How many subjects after the newest a closed group names on its preview line.
 export const GROUP_PREVIEW_SUBJECTS = 2;
 
-// Opens the sender menu for the mail in the reading pane.
-export const SENDER_MENU_KEY = 's';
+// Opens the sender menu for the mail in the reading pane: W for "who". S is snooze's.
+export const SENDER_MENU_KEY = 'w';
 
 // Whether the app this dashboard is built into tells its owner about new mail. The
 // "Notify me" setting is offered only where it does something (VITE_SENDER_NOTIFICATIONS).

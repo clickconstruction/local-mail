@@ -1,6 +1,7 @@
 import SwiftUI
 import RustyMailShell
 
+/// The bottom bar while mail is available: the download control, then the status it changes.
 struct ActivityFooter: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var phase
@@ -9,27 +10,35 @@ struct ActivityFooter: View {
     @State private var showingDetails = false
 
     var body: some View {
-        Group {
-            if let activity {
-                ActivityButton(activity: activity) { showingDetails.toggle() }
-                    .popover(isPresented: $showingDetails, arrowEdge: .top) {
-                        ActivityDetails(activity: activity, settings: model.settings,
-                                        modelSummary: ModelServerProbe.summary(model.modelStatus, settings: model.settings))
-                    }
-            } else {
-                Text(model.settings.downloadsPaused ? "Downloads paused" : "Loading inbox activity…")
-                    .foregroundStyle(.secondary)
-            }
+        HStack(spacing: 10) {
+            DownloadControls(compact: true, explains: !showingDetails, lastCheck: activity?.lastCheck)
+            status
         }
         .task(id: phase) {
             // One request at a time. Refresh immediately on return and stop with the window.
             while !Task.isCancelled {
                 let rows = await model.readInboxActivity()
+                // An account added in the dashboard is not announced to the app.
+                if model.accounts.isEmpty { await model.refreshAccounts() }
                 guard !Task.isCancelled else { return }
                 activity = MailActivity(rows, paused: model.settings.downloadsPaused,
-                                        interval: model.settings.syncIntervalSeconds, waitingSince: started)
+                                        interval: model.settings.syncIntervalSeconds, waitingSince: started,
+                                        hasAccounts: !model.accounts.isEmpty)
                 try? await Task.sleep(for: .seconds(phase == .active ? 30 : 60))
             }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let activity {
+            ActivityButton(activity: activity) { showingDetails.toggle() }
+                .popover(isPresented: $showingDetails, arrowEdge: .top) {
+                    ActivityDetails(activity: activity, settings: model.settings,
+                                    modelSummary: ModelServerProbe.summary(model.modelStatus, settings: model.settings))
+                }
+        } else {
+            Text(model.settings.downloadsPaused ? "Downloads paused" : "Loading inbox activity…")
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -38,12 +47,13 @@ struct ActivityButton: View {
     let activity: MailActivity
     let action: () -> Void
 
-    private var indicator: (name: String, color: Color) {
+    /// Nil while paused: the Resume button beside the status is the bar's one play or pause mark.
+    private var indicator: (name: String, color: Color)? {
         switch activity.health {
         case .current: return ("checkmark.circle.fill", .green)
         case .syncing: return ("arrow.triangle.2.circlepath", .accentColor)
         case .failed, .late, .unavailable: return ("exclamationmark.triangle.fill", .orange)
-        case .paused: return ("pause.circle.fill", .orange)
+        case .paused: return nil
         case .empty: return ("tray", .secondary)
         case .waiting, .resuming: return ("clock", .secondary)
         }
@@ -52,7 +62,7 @@ struct ActivityButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: indicator.name).foregroundStyle(indicator.color)
+                if let indicator { Image(systemName: indicator.name).foregroundStyle(indicator.color) }
                 Text(activity.title).fontWeight(.medium).fixedSize()
                 Text("·").foregroundStyle(.tertiary)
                 Text(activity.detail).foregroundStyle(.secondary).lineLimit(1)
@@ -106,7 +116,9 @@ struct ActivityDetails: View {
                 Text("Counts include messages still in your inboxes on this Mac, based on when they arrived.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
-                Text(activity.health == .paused ? "Resume downloads to check for mail." : activity.title)
+                Text(activity.health != .paused ? activity.title
+                     : activity.hasAccounts ? "Resume downloads to check for mail."
+                     : "No account is connected yet. Add one in Accounts.")
             }
             switch activity.health {
             case .failed, .late:
